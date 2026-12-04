@@ -44,6 +44,7 @@ from catalog import (
     list_albums,
     list_catalog_tables,
     list_artists,
+    list_genres,
     load_track_about,
     add_to_buy,
     list_to_buy,
@@ -58,6 +59,7 @@ from catalog import (
     set_track_rating,
     set_track_verified,
     song_excluded_for_playback,
+    song_matches_genre,
     song_matches_rating_filter,
     sync_catalog,
     recent_plays,
@@ -1154,6 +1156,12 @@ def api_library_artists(unverified: bool = False, q: str = ""):
     return {"total": len(artists), "library_total": track_count(), "artists": artists}
 
 
+@app.get("/api/library/genres")
+def api_library_genres():
+    sync_catalog()
+    return {"genres": list_genres()}
+
+
 @app.get("/api/library/stats")
 def api_library_stats():
     counts = library_counts()
@@ -1376,6 +1384,7 @@ def api_songs(
         default=None,
         description="love, like, liked_loved, unrated, disliked, or rated",
     ),
+    genre: str | None = Query(default=None, description="Exact genre name (one tag token)"),
     exclude_disliked: bool = False,
     artist_id: int | None = None,
     album_id: int | None = None,
@@ -1413,6 +1422,7 @@ def api_songs(
             q=q,
             limit=limit,
             rating=rating,
+            genre=genre,
             exclude_disliked=exclude_disliked,
             profile_id=profile_id,
         )
@@ -1454,6 +1464,8 @@ def api_songs(
 
     if rating:
         songs = [s for s in songs if song_matches_rating_filter(s.get("rating"), rating)]
+    if genre and (genre or "").strip():
+        songs = [s for s in songs if song_matches_genre(s.get("genre"), genre)]
     if exclude_disliked:
         songs = [
             s

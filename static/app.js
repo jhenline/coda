@@ -8,6 +8,8 @@
   const confidenceEl = $("confidence");
   const ratingFilterEl = $("rating-filter");
   const ratingFilterField = ratingFilterEl ? ratingFilterEl.closest(".field") : null;
+  const genreFilterEl = $("genre-filter");
+  const genreFilterField = genreFilterEl ? genreFilterEl.closest(".field") : null;
   const sortEl = $("sort");
   const libraryCrumb = $("library-crumb");
   let libraryView = { artistId: "", artistName: "", albumId: "", albumName: "" };
@@ -277,9 +279,10 @@
   function applyLibraryFilterState() {
     if (!librarySearchBtn) return;
     const ratingActive = ratingFilterEl && ratingFilterEl.value;
+    const genreActive = genreFilterEl && genreFilterEl.value;
     librarySearchBtn.classList.toggle(
       "has-active-filters",
-      Boolean(confidenceEl.value || ratingActive)
+      Boolean(confidenceEl.value || ratingActive || genreActive)
     );
   }
 
@@ -322,6 +325,7 @@
     const tracks = mode === "tracks";
     sortField.hidden = !tracks;
     if (ratingFilterField) ratingFilterField.hidden = !tracks;
+    if (genreFilterField) genreFilterField.hidden = !tracks;
     columnsField.hidden = !tracks;
     if (!tracks) $("columns-menu").open = false;
     libraryToolbar.classList.toggle("browse-mode", !tracks);
@@ -2948,6 +2952,27 @@
     if (unverifiedOnly()) params.set("verified", "false");
     else if (confidenceEl.value) params.set("confidence", confidenceEl.value);
     if (ratingFilterEl && ratingFilterEl.value) params.set("rating", ratingFilterEl.value);
+    if (genreFilterEl && genreFilterEl.value) params.set("genre", genreFilterEl.value);
+  }
+
+  async function loadGenreFilterOptions() {
+    if (!genreFilterEl) return;
+    const previous = genreFilterEl.value;
+    try {
+      const data = await api("/api/library/genres");
+      const genres = Array.isArray(data.genres) ? data.genres : [];
+      genreFilterEl.innerHTML =
+        '<option value="">All genres</option>' +
+        genres
+          .map(
+            (name) =>
+              `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`
+          )
+          .join("");
+      if (previous && genres.includes(previous)) genreFilterEl.value = previous;
+    } catch {
+      /* keep existing options */
+    }
   }
 
   function renderCrumb() {
@@ -3683,6 +3708,7 @@
     setStatus("Scanning for new songs…");
     try {
       const data = await api("/api/library/rescan?ingest=true", { method: "POST" });
+      await loadGenreFilterOptions();
       await loadSongs();
       const n = data.new_count || 0;
       const dupes = data.duplicates || [];
@@ -4044,6 +4070,12 @@
   });
   if (ratingFilterEl) {
     ratingFilterEl.addEventListener("change", () => {
+      closeLibraryFiltersAfterApply();
+      loadSongs();
+    });
+  }
+  if (genreFilterEl) {
+    genreFilterEl.addEventListener("change", () => {
       closeLibraryFiltersAfterApply();
       loadSongs();
     });
@@ -5566,6 +5598,7 @@
     restoreSession();
     loadRadioFavorites().catch((err) => showRadioStatus(err.message, true));
     loadToBuy().catch((err) => showRadioStatus(err.message, true));
+    await loadGenreFilterOptions();
     loadSongs();
   })();
 })();

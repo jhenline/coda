@@ -198,7 +198,7 @@
         </div>
         <div class="toolbar-filters" id="library-filters">
         <label class="field">
-          <span>Filter</span>
+          <span>Verification</span>
           <select id="confidence">
             <option value="" selected>All</option>
             <option value="unverified">Not verified</option>
@@ -216,6 +216,12 @@
             <option value="unrated">Unrated</option>
             <option value="disliked">Disliked</option>
             <option value="rated">Any rated (mine)</option>
+          </select>
+        </label>
+        <label class="field tracks-only" hidden>
+          <span>Genre</span>
+          <select id="genre-filter">
+            <option value="" selected>All genres</option>
           </select>
         </label>
         <label class="field tracks-only" hidden>
@@ -549,6 +555,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=93"></script>
+  <script src="/static/app.js?v=94"></script>
 </body>
 </html>

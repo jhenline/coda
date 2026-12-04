@@ -509,6 +509,43 @@ def song_matches_rating_filter(song_rating: str | None, rating_filter: str | Non
     return True
 
 
+def song_matches_genre(song_genre: str | None, genre_name: str | None) -> bool:
+    """True when filter genre equals one token on the track (semicolon/comma separated)."""
+    needle = (genre_name or "").strip()
+    if not needle:
+        return True
+    want = name_key(needle)
+    for part in split_genres(song_genre or ""):
+        if name_key(part) == want:
+            return True
+    return False
+
+
+def _genre_filter_clause(genre: str | None) -> tuple[str, list]:
+    name = (genre or "").strip()
+    if not name:
+        return "", []
+    sql = """
+        EXISTS (
+            SELECT 1 FROM track_genres tg
+            JOIN genres g ON g.id = tg.genre_id
+            WHERE tg.track_id = t.id AND g.name_key = ?
+        )
+    """
+    return sql.strip(), [name_key(name)]
+
+
+def list_genres() -> list[str]:
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            rows = con.execute("SELECT name FROM genres ORDER BY name_key").fetchall()
+            return [row["name"] for row in rows]
+        finally:
+            con.close()
+
+
 def list_track_ratings_for_song(track_id: str) -> list[dict]:
     """All household ratings for one track, in roster order."""
     from profiles import DEFAULT_PROFILES
@@ -1598,6 +1635,7 @@ def query_track_tags(
     q: str | None = None,
     limit: int | None = None,
     rating: str | None = None,
+    genre: str | None = None,
     exclude_disliked: bool = False,
     profile_id: str = DEFAULT_PROFILE_ID,
 ) -> list[tuple[str, dict]]:
@@ -1632,6 +1670,10 @@ def query_track_tags(
     if rating_sql:
         clauses.append(rating_sql)
         params.extend(rating_params)
+    genre_sql, genre_params = _genre_filter_clause(genre)
+    if genre_sql:
+        clauses.append(genre_sql)
+        params.extend(genre_params)
     sql = _TRACK_SQL
     exec_params: list = [profile_id]
     if clauses:
