@@ -33,7 +33,10 @@ DB_FILE = os.path.join(ROOT, "catalog.sqlite")
 ABOUT_PROMPT_EPOCH = 2
 _ABOUT_PROMPT_EPOCH_FILE = os.path.join(ROOT, "cache", "about_prompt_epoch")
 VALID_RATINGS = frozenset({"dislike", "like", "love"})
-RATING_FILTERS = frozenset({"love", "like", "liked_loved", "unrated", "disliked"})
+RATING_FILTERS = frozenset({"love", "like", "liked_loved", "unrated", "disliked", "rated"})
+DEFAULT_PROFILE_ID = "jeff"
+_PROFILE_DB_MIGRATION_FLAG = os.path.join(ROOT, "data", ".profile_db_migrated")
+_DROP_TRACKS_RATING_FLAG = os.path.join(ROOT, "data", ".tracks_rating_column_dropped")
 _lock = threading.Lock()
 _GENRE_SPLIT = re.compile(r"\s*[;,]\s*")
 
@@ -111,6 +114,15 @@ CREATE TABLE IF NOT EXISTS to_buy (
     added_at TEXT NOT NULL,
     UNIQUE (artist_key, title_key)
 );
+
+CREATE TABLE IF NOT EXISTS track_ratings (
+    profile_id TEXT NOT NULL,
+    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    rating TEXT NOT NULL CHECK (rating IN ('dislike', 'like', 'love')),
+    PRIMARY KEY (profile_id, track_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_track_ratings_track ON track_ratings(track_id);
 """
 
 
@@ -161,16 +173,129 @@ def ensure_schema(con: sqlite3.Connection) -> None:
     for column in ("about_song", "about_artist", "about_confidence", "about_at"):
         if column not in track_columns:
             con.execute(f"ALTER TABLE tracks ADD COLUMN {column} TEXT")
-    if "rating" not in track_columns:
-        con.execute(
-            "ALTER TABLE tracks ADD COLUMN rating TEXT "
-            "CHECK (rating IS NULL OR rating IN ('dislike', 'like', 'love'))"
-        )
-        con.execute(
-            "CREATE INDEX IF NOT EXISTS idx_tracks_rating "
-            "ON tracks(rating) WHERE rating IS NOT NULL"
-        )
     _maybe_invalidate_about_cache(con)
+    _ensure_track_ratings_table(con)
+    _ensure_to_buy_profile_column(con)
+
+
+def _ensure_track_ratings_table(con: sqlite3.Connection) -> None:
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS track_ratings (
+            profile_id TEXT NOT NULL,
+            track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+            rating TEXT NOT NULL CHECK (rating IN ('dislike', 'like', 'love')),
+            PRIMARY KEY (profile_id, track_id)
+        )
+        """
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_track_ratings_track ON track_ratings(track_id)"
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_track_ratings_profile "
+        "ON track_ratings(profile_id, rating)"
+    )
+
+
+def _ensure_to_buy_profile_column(con: sqlite3.Connection) -> None:
+    cols = {row["name"] for row in con.execute("PRAGMA table_info(to_buy)")}
+    if "profile_id" in cols:
+        return
+    con.execute("ALTER TABLE to_buy ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'jeff'")
+    con.execute("UPDATE to_buy SET profile_id = 'jeff' WHERE profile_id IS NULL OR profile_id = ''")
+
+
+def migrate_profile_data() -> None:
+    """One-time: legacy tracks.rating and to_buy rows → Jeff profile."""
+    if os.path.isfile(_PROFILE_DB_MIGRATION_FLAG):
+        return
+    os.makedirs(os.path.dirname(_PROFILE_DB_MIGRATION_FLAG), exist_ok=True)
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            track_columns = {row["name"] for row in con.execute("PRAGMA table_info(tracks)")}
+            if "rating" not in track_columns:
+                rows = []
+            else:
+                rows = con.execute(
+                    "SELECT id, rating FROM tracks WHERE rating IS NOT NULL AND rating != ''"
+                ).fetchall()
+            for row in rows:
+                try:
+                    rating = normalize_rating(row["rating"])
+                except ValueError:
+                    continue
+                if not rating:
+                    continue
+                con.execute(
+                    """
+                    INSERT INTO track_ratings (profile_id, track_id, rating)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(profile_id, track_id) DO UPDATE SET rating = excluded.rating
+                    """,
+                    (DEFAULT_PROFILE_ID, row["id"], rating),
+                )
+            con.execute("UPDATE to_buy SET profile_id = ? WHERE profile_id IS NULL OR profile_id = ''", (DEFAULT_PROFILE_ID,))
+            con.commit()
+            with open(_PROFILE_DB_MIGRATION_FLAG, "w", encoding="utf-8") as f:
+                f.write("1\n")
+        finally:
+            con.close()
+
+
+def _copy_legacy_tracks_rating_to_jeff(con: sqlite3.Connection) -> None:
+    track_columns = {row["name"] for row in con.execute("PRAGMA table_info(tracks)")}
+    if "rating" not in track_columns:
+        return
+    rows = con.execute(
+        "SELECT id, rating FROM tracks WHERE rating IS NOT NULL AND rating != ''"
+    ).fetchall()
+    for row in rows:
+        try:
+            rating = normalize_rating(row["rating"])
+        except ValueError:
+            continue
+        if not rating:
+            continue
+        con.execute(
+            """
+            INSERT INTO track_ratings (profile_id, track_id, rating)
+            VALUES (?, ?, ?)
+            ON CONFLICT(profile_id, track_id) DO UPDATE SET rating = excluded.rating
+            """,
+            (DEFAULT_PROFILE_ID, row["id"], rating),
+        )
+
+
+def migrate_drop_legacy_tracks_rating() -> None:
+    """One-time: copy stray tracks.rating → Jeff, then drop legacy column."""
+    if os.path.isfile(_DROP_TRACKS_RATING_FLAG):
+        return
+    os.makedirs(os.path.dirname(_DROP_TRACKS_RATING_FLAG), exist_ok=True)
+    import sys
+
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            _copy_legacy_tracks_rating_to_jeff(con)
+            track_columns = {row["name"] for row in con.execute("PRAGMA table_info(tracks)")}
+            if "rating" in track_columns:
+                con.execute("DROP INDEX IF EXISTS idx_tracks_rating")
+                try:
+                    con.execute("ALTER TABLE tracks DROP COLUMN rating")
+                except sqlite3.OperationalError as exc:
+                    print(
+                        f"  [catalog] tracks.rating not dropped (SQLite too old?): {exc}",
+                        file=sys.stderr,
+                    )
+            con.commit()
+            with open(_DROP_TRACKS_RATING_FLAG, "w", encoding="utf-8") as f:
+                f.write("1\n")
+        finally:
+            con.close()
 
 
 def normalize_rating(value: str | None) -> str | None:
@@ -184,38 +309,70 @@ def normalize_rating(value: str | None) -> str | None:
     return text
 
 
-def _rating_filter_clause(rating: str | None, *, exclude_disliked: bool = False) -> tuple[str, list]:
+def _rating_column(prefix: str = "pr") -> str:
+    return f"{prefix}.rating"
+
+
+def _rating_filter_clause(
+    rating: str | None,
+    *,
+    exclude_disliked: bool = False,
+    rating_col: str = "pr.rating",
+) -> tuple[str, list]:
     """Return SQL fragment and params for rating browse / playback exclusion."""
     parts: list[str] = []
     params: list = []
     key = (rating or "").strip().lower()
+    col = rating_col
     if key in RATING_FILTERS:
         if key == "liked_loved":
-            parts.append("t.rating IN ('like', 'love')")
+            parts.append(f"{col} IN ('like', 'love')")
         elif key == "love":
-            parts.append("t.rating = 'love'")
+            parts.append(f"{col} = 'love'")
         elif key == "like":
-            parts.append("t.rating = 'like'")
+            parts.append(f"{col} = 'like'")
         elif key == "unrated":
-            parts.append("t.rating IS NULL")
+            parts.append(f"{col} IS NULL")
         elif key == "disliked":
-            parts.append("t.rating = 'dislike'")
+            parts.append(f"{col} = 'dislike'")
+        elif key == "rated":
+            parts.append(f"{col} IS NOT NULL")
     if exclude_disliked:
-        parts.append("(t.rating IS NULL OR t.rating != 'dislike')")
+        parts.append(f"({col} IS NULL OR {col} != 'dislike')")
     if not parts:
         return "", []
     return " AND ".join(parts), params
 
 
-def get_track_rating_by_path(path: str) -> str | None:
-    abs_path = os.path.abspath(path)
+def _track_id_for_ref(track_ref: str) -> str | None:
+    by_path = os.path.isabs(track_ref) or os.path.sep in track_ref
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            if by_path:
+                row = con.execute(
+                    "SELECT id FROM tracks WHERE path = ?",
+                    (os.path.abspath(track_ref),),
+                ).fetchone()
+            else:
+                row = con.execute(
+                    "SELECT id FROM tracks WHERE id = ?",
+                    (track_ref.strip(),),
+                ).fetchone()
+            return row["id"] if row else None
+        finally:
+            con.close()
+
+
+def get_track_rating(track_id: str, profile_id: str = DEFAULT_PROFILE_ID) -> str | None:
     with _lock:
         con = connect()
         try:
             ensure_schema(con)
             row = con.execute(
-                "SELECT rating FROM tracks WHERE path = ?",
-                (abs_path,),
+                "SELECT rating FROM track_ratings WHERE profile_id = ? AND track_id = ?",
+                (profile_id, track_id),
             ).fetchone()
             if not row:
                 return None
@@ -226,27 +383,109 @@ def get_track_rating_by_path(path: str) -> str | None:
             con.close()
 
 
-def set_track_rating(track_ref: str, rating: str | None) -> bool:
-    """Set or clear rating by track id or absolute path. Missing row is left alone."""
-    normalized = normalize_rating(rating)
+def get_track_rating_by_path(path: str, profile_id: str = DEFAULT_PROFILE_ID) -> str | None:
+    abs_path = os.path.abspath(path)
     with _lock:
         con = connect()
         try:
             ensure_schema(con)
-            by_path = os.path.isabs(track_ref) or os.path.sep in track_ref
-            if by_path:
-                abs_path = os.path.abspath(track_ref)
+            row = con.execute(
+                """
+                SELECT pr.rating AS rating FROM tracks t
+                LEFT JOIN track_ratings pr ON pr.track_id = t.id AND pr.profile_id = ?
+                WHERE t.path = ?
+                """,
+                (profile_id, abs_path),
+            ).fetchone()
+            if not row or row["rating"] is None:
+                return None
+            return normalize_rating(row["rating"])
+        except ValueError:
+            return None
+        finally:
+            con.close()
+
+
+def ratings_for_track_ids(track_ids: list[str], profile_id: str = DEFAULT_PROFILE_ID) -> dict[str, str]:
+    if not track_ids:
+        return {}
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            placeholders = ",".join("?" * len(track_ids))
+            rows = con.execute(
+                f"""
+                SELECT track_id, rating FROM track_ratings
+                WHERE profile_id = ? AND track_id IN ({placeholders})
+                """,
+                [profile_id, *track_ids],
+            ).fetchall()
+            out: dict[str, str] = {}
+            for row in rows:
+                try:
+                    r = normalize_rating(row["rating"])
+                except ValueError:
+                    continue
+                if r:
+                    out[row["track_id"]] = r
+            return out
+        finally:
+            con.close()
+
+
+def copy_track_ratings(old_track_id: str, new_track_id: str) -> None:
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            rows = con.execute(
+                "SELECT profile_id, rating FROM track_ratings WHERE track_id = ?",
+                (old_track_id,),
+            ).fetchall()
+            for row in rows:
+                con.execute(
+                    """
+                    INSERT INTO track_ratings (profile_id, track_id, rating)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(profile_id, track_id) DO UPDATE SET rating = excluded.rating
+                    """,
+                    (row["profile_id"], new_track_id, row["rating"]),
+                )
+            con.execute("DELETE FROM track_ratings WHERE track_id = ?", (old_track_id,))
+            con.commit()
+        finally:
+            con.close()
+
+
+def set_track_rating(
+    track_ref: str, rating: str | None, profile_id: str = DEFAULT_PROFILE_ID
+) -> bool:
+    """Set or clear rating by track id or absolute path for one profile."""
+    normalized = normalize_rating(rating)
+    track_id = _track_id_for_ref(track_ref)
+    if not track_id:
+        return False
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            if normalized is None:
                 cur = con.execute(
-                    "UPDATE tracks SET rating = ? WHERE path = ?",
-                    (normalized, abs_path),
+                    "DELETE FROM track_ratings WHERE profile_id = ? AND track_id = ?",
+                    (profile_id, track_id),
                 )
             else:
                 cur = con.execute(
-                    "UPDATE tracks SET rating = ? WHERE id = ?",
-                    (normalized, track_ref.strip()),
+                    """
+                    INSERT INTO track_ratings (profile_id, track_id, rating)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(profile_id, track_id) DO UPDATE SET rating = excluded.rating
+                    """,
+                    (profile_id, track_id, normalized),
                 )
             con.commit()
-            return cur.rowcount > 0
+            return cur.rowcount > 0 or normalized is None
         finally:
             con.close()
 
@@ -265,7 +504,48 @@ def song_matches_rating_filter(song_rating: str | None, rating_filter: str | Non
         return r is None
     if key == "disliked":
         return r == "dislike"
+    if key == "rated":
+        return r in ("dislike", "like", "love")
     return True
+
+
+def list_track_ratings_for_song(track_id: str) -> list[dict]:
+    """All household ratings for one track, in roster order."""
+    from profiles import DEFAULT_PROFILES
+
+    tid = (track_id or "").strip()
+    if not tid:
+        return []
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            rows = con.execute(
+                "SELECT profile_id, rating FROM track_ratings WHERE track_id = ?",
+                (tid,),
+            ).fetchall()
+        finally:
+            con.close()
+    by_profile: dict[str, str] = {}
+    for row in rows:
+        try:
+            rating = normalize_rating(row["rating"])
+        except ValueError:
+            continue
+        if rating:
+            by_profile[str(row["profile_id"])] = rating
+    out: list[dict] = []
+    for entry in DEFAULT_PROFILES:
+        pid = entry["id"]
+        if pid in by_profile:
+            out.append(
+                {
+                    "profile_id": pid,
+                    "name": entry.get("name") or pid,
+                    "rating": by_profile[pid],
+                }
+            )
+    return out
 
 
 def song_excluded_for_playback(song_rating: str | None, *, exclude_disliked: bool) -> bool:
@@ -871,19 +1151,24 @@ def _buy_item(row: sqlite3.Row) -> dict:
     }
 
 
-def list_to_buy() -> list[dict]:
+def list_to_buy(profile_id: str = DEFAULT_PROFILE_ID) -> list[dict]:
     """Songs heard on the radio and missing from the library, newest first."""
     with _lock:
         con = connect()
         try:
             ensure_schema(con)
-            rows = con.execute("SELECT * FROM to_buy ORDER BY id DESC").fetchall()
+            rows = con.execute(
+                "SELECT * FROM to_buy WHERE profile_id = ? ORDER BY id DESC",
+                (profile_id,),
+            ).fetchall()
             return [_buy_item(row) for row in rows]
         finally:
             con.close()
 
 
-def add_to_buy(artist: str, title: str, station: str = "") -> tuple[dict, bool]:
+def add_to_buy(
+    artist: str, title: str, station: str = "", profile_id: str = DEFAULT_PROFILE_ID
+) -> tuple[dict, bool]:
     """Insert a miss. Returns the row and whether this call created it."""
     artist = " ".join((artist or "").split())
     title = " ".join((title or "").split())
@@ -897,23 +1182,37 @@ def add_to_buy(artist: str, title: str, station: str = "") -> tuple[dict, bool]:
         try:
             ensure_schema(con)
             existing = con.execute(
-                "SELECT * FROM to_buy WHERE artist_key = ? AND title_key = ?",
-                (artist_key, title_key),
+                """
+                SELECT * FROM to_buy
+                WHERE profile_id = ? AND artist_key = ? AND title_key = ?
+                """,
+                (profile_id, artist_key, title_key),
             ).fetchone()
             if existing:
                 return _buy_item(existing), False
             try:
                 cur = con.execute(
                     """
-                    INSERT INTO to_buy (artist, title, artist_key, title_key, station, added_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO to_buy (artist, title, artist_key, title_key, station, added_at, profile_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (artist[:200], title[:200], artist_key, title_key, station, _played_at()),
+                    (
+                        artist[:200],
+                        title[:200],
+                        artist_key,
+                        title_key,
+                        station,
+                        _played_at(),
+                        profile_id,
+                    ),
                 )
             except sqlite3.IntegrityError:
                 existing = con.execute(
-                    "SELECT * FROM to_buy WHERE artist_key = ? AND title_key = ?",
-                    (artist_key, title_key),
+                    """
+                    SELECT * FROM to_buy
+                    WHERE profile_id = ? AND artist_key = ? AND title_key = ?
+                    """,
+                    (profile_id, artist_key, title_key),
                 ).fetchone()
                 return _buy_item(existing), False
             con.commit()
@@ -923,12 +1222,15 @@ def add_to_buy(artist: str, title: str, station: str = "") -> tuple[dict, bool]:
             con.close()
 
 
-def remove_to_buy(item_id: int) -> bool:
+def remove_to_buy(item_id: int, profile_id: str = DEFAULT_PROFILE_ID) -> bool:
     with _lock:
         con = connect()
         try:
             ensure_schema(con)
-            cur = con.execute("DELETE FROM to_buy WHERE id = ?", (int(item_id),))
+            cur = con.execute(
+                "DELETE FROM to_buy WHERE id = ? AND profile_id = ?",
+                (int(item_id), profile_id),
+            )
             con.commit()
             return cur.rowcount > 0
         finally:
@@ -1261,24 +1563,26 @@ def _row_tags(row: sqlite3.Row, genre: str) -> dict:
 
 _TRACK_SQL = """
 SELECT t.id, t.path, t.title, t.disc, t.track_num, t.year, t.duration_secs, t.format, t.bitrate_kbps,
-       t.verified, t.rating, t.artist_id,
+       t.verified, pr.rating AS rating, t.artist_id,
        ar.name AS artist, al.id AS album_id, al.title AS album, al.cover AS cover,
        al.album_artist_id, aa.name AS album_artist, al.credit AS album_artist_credit
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
 LEFT JOIN artists aa ON aa.id = al.album_artist_id
+LEFT JOIN track_ratings pr ON pr.track_id = t.id AND pr.profile_id = ?
 """
 
 
-def iter_track_tags() -> list[tuple[str, dict]]:
+def iter_track_tags(profile_id: str = DEFAULT_PROFILE_ID) -> list[tuple[str, dict]]:
     with _lock:
         con = connect()
         try:
             ensure_schema(con)
             genres = _genre_names(con)
             rows = con.execute(
-                _TRACK_SQL + " ORDER BY aa.name_key, al.title_key, t.disc, t.track_num, t.title"
+                _TRACK_SQL + " ORDER BY aa.name_key, al.title_key, t.disc, t.track_num, t.title",
+                (profile_id,),
             ).fetchall()
             return [(row["path"], _row_tags(row, genres.get(row["id"], ""))) for row in rows]
         finally:
@@ -1295,6 +1599,7 @@ def query_track_tags(
     limit: int | None = None,
     rating: str | None = None,
     exclude_disliked: bool = False,
+    profile_id: str = DEFAULT_PROFILE_ID,
 ) -> list[tuple[str, dict]]:
     clauses: list[str] = []
     params: list = []
@@ -1328,17 +1633,19 @@ def query_track_tags(
         clauses.append(rating_sql)
         params.extend(rating_params)
     sql = _TRACK_SQL
+    exec_params: list = [profile_id]
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
+        exec_params.extend(params)
     sql += " ORDER BY aa.name_key, al.title_key, t.disc, t.track_num, t.title"
     if limit:
         sql += " LIMIT ?"
-        params.append(limit)
+        exec_params.append(limit)
     with _lock:
         con = connect()
         try:
             ensure_schema(con)
-            rows = con.execute(sql, params).fetchall()
+            rows = con.execute(sql, exec_params).fetchall()
             if not rows:
                 return []
             genres = _genre_names(con)

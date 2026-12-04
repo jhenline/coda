@@ -42,6 +42,16 @@ Coda has **no built-in login**. Use a trusted LAN, Tailscale/VPN, or reverse-pro
 
 The **Dark** / **Light** button in the header is stored in this browser.
 
+### Household profiles
+
+Use the header menu (**Jeff**, **Trang**, **Kurt**) to say who is listening. Each profile has its own local music queue (synced per profile under `data/queues/`), track ratings, and Radio **To buy** list. Speaker checkboxes and group host are per profile in `data/profiles/<id>/player_prefs.json`; device names and IPs stay shared in `player_config.json`.
+
+Jeff keeps any ratings, **To buy** entries, and queue that existed before profiles were enabled. Trang and Kurt start with empty queues and unrated tracks until they rate or add items.
+
+House playback (library, radio, or YouTube on UP2STREAM) locks the checked speakers for that profile. Another profile sees **In use** on those devices and cannot check them until playback stops, unless they confirm **Take over** on play. **Browser** playback does not use speaker locks, so one person can listen in the browser while another uses Kitchen (or another room) on the speakers.
+
+Profiles are honor-system on a trusted LAN, not separate logins. Send the active profile with every API call via the `X-Coda-Profile` header (the web UI does this automatically).
+
 ---
 
 ## Player
@@ -62,11 +72,13 @@ Then open **Radio**, **Local music**, or **YouTube**.
 
 Browse by **Artist**, **Album**, or **Tracks**. Search matches artist, title, album, or album artist. Filter by all songs, not verified, verified, or missing a year. On the **Tracks** table, use **Rating** to browse all tracks, loved, liked, liked and loved, unrated, or disliked. Sort the table, and show or hide columns.
 
-Each track has one rating stored in `catalog.sqlite`: **unrated** (default), **dislike**, **like**, or **love**. While a library song is playing, use **Dislike**, **Like**, **Love**, or **Clear** in the now-playing panel. Ratings apply to that file only—not other recordings with the same title. In **Options → Playback**, **Skip disliked tracks** (off by default) leaves disliked songs out of shuffle, play-all, album playback, and the next track, but you can still find them in the library and play them directly. **Ask where to play** (off by default) shows the device vs house speakers prompt before every Play; when off, Coda remembers your **Send to** choice after the first time. Both playback settings are stored in this browser.
+Each profile has its own rating per track in `catalog.sqlite` (`track_ratings` only; the old `tracks.rating` column is removed after migration). States: **unrated** (default), **dislike**, **like**, or **love**. While a library song is playing, use **Dislike**, **Like**, **Love**, or **Clear** in the now-playing panel. With **Show household ratings** on in **Options → Playback**, other members’ ratings appear under the buttons while a track is playing and in the **Edit** track dialog.
+
+Browse everything you have rated: **Options → My ratings** (opens **Tracks** with filter **Any rated (mine)**), or pick that filter on the **Tracks** toolbar. Play and queue from the table as usual. In **Options → Playback**, **Skip my disliked tracks** (off by default) leaves songs you have disliked out of shuffle, play-all, album playback, and the next track. **Ask where to play** (off by default) shows the device vs house speakers prompt before every Play. **Show household ratings** (off by default) shows other household members’ ratings on now playing and when editing a track. These three playback settings are stored in this browser.
 
 - **Play** starts a song. **Queue** adds it.
 - **Play all** and **Shuffle all** replace the queue with the songs currently shown and start the first one.
-- The local music queue (tracks, order, and which row is current) is stored in `library_queue.json` on the server. Any browser on your network loads that queue on refresh, so you can build a queue on one device and continue on another. Editing the queue on two devices before either refreshes uses last-write-wins; the newer save wins and the other tab picks up the server copy on its next sync or refresh. **Send to**, **Skip disliked tracks**, and **Ask where to play** stay in each browser’s storage, not in the shared queue file.
+- The local music queue (tracks, order, and which row is current) is stored on the server per profile (`data/queues/<profile>.json`). Load Coda as the same person on another device to see the same queue. Two tabs editing the same profile’s queue use revision sync (409 on conflict). **Send to** speaker checkboxes are per profile on the server; **Skip my disliked tracks**, **Ask where to play**, and **Show household ratings** stay in each browser’s storage.
 - The player bar stays available when the library is collapsed: pause, next, stop, seek, and the queue.
 - On an album, **Edit album** writes the title, artist, year, and genre you type onto every track in that album.
 

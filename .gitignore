@@ -39,6 +39,7 @@ player_config.json
 player_config.json.tmp
 library_queue.json
 library_queue.json.tmp
+data/
 
 # House playback diagnostics (JSONL)
 logs/

@@ -28,11 +28,18 @@
     <header class="hero">
       <h1 class="brand">Coda</h1>
       <div class="hero-tools">
+      <label class="profile-pick">
+        <select id="profile-select" aria-label="Who is listening?"></select>
+      </label>
       <details class="options-menu" id="options-menu">
         <summary class="options-summary" aria-label="Options">
           <span class="options-bars" aria-hidden="true"></span>
         </summary>
         <div class="options-panel">
+          <section class="options-section">
+            <span class="options-section-label">Library</span>
+            <button type="button" class="btn ghost" id="btn-my-ratings">My ratings</button>
+          </section>
           <section class="options-section">
             <button type="button" class="btn ghost" id="btn-directions">Directions</button>
             <button type="button" class="btn ghost" id="btn-library-stats">Library stats</button>
@@ -43,11 +50,15 @@
             <span class="options-section-label">Playback</span>
             <label class="options-check">
               <input type="checkbox" id="skip-disliked" />
-              Skip disliked tracks
+              Skip my disliked tracks
             </label>
             <label class="options-check" title="Each Play asks whether to use this device or house speakers.">
               <input type="checkbox" id="ask-where-to-play" />
               Ask where to play
+            </label>
+            <label class="options-check" title="Other household members’ ratings on now playing and when editing a track.">
+              <input type="checkbox" id="show-household-ratings" />
+              Show household ratings
             </label>
           </section>
           <section class="options-section">
@@ -82,6 +93,7 @@
             <button type="button" class="rating-btn" data-rating="love" aria-pressed="false" title="Love">Love</button>
             <button type="button" class="rating-btn rating-clear" data-rating="" title="Clear rating (unrated)">Clear</button>
           </div>
+          <p class="now-box-ratings-others" id="now-box-ratings-others" hidden></p>
           <p class="now-box-title" id="now-box-title"></p>
           <p class="now-box-album" id="now-box-album" hidden></p>
           <p class="now-box-year" id="now-box-year" hidden></p>
@@ -195,6 +207,7 @@
             <option value="liked_loved">Liked and loved</option>
             <option value="unrated">Unrated</option>
             <option value="disliked">Disliked</option>
+            <option value="rated">Any rated (mine)</option>
           </select>
         </label>
         <label class="field tracks-only" hidden>
@@ -484,6 +497,7 @@
     <form method="dialog" id="edit-form">
       <h2>Edit metadata</h2>
       <p class="dialog-song" id="edit-song-label"></p>
+      <p class="household-ratings" id="edit-household-ratings" hidden></p>
       <label class="field">
         <span>Artist</span>
         <input type="text" id="edit-artist" required />
@@ -527,6 +541,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=87"></script>
+  <script src="/static/app.js?v=91"></script>
 </body>
 </html>

@@ -44,13 +44,8 @@ class RatingTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_migration_default_unrated(self):
-        con = catalog.connect()
-        try:
-            catalog.ensure_schema(con)
-            rows = con.execute("SELECT rating FROM tracks ORDER BY id").fetchall()
-            self.assertEqual([None, None], [r["rating"] for r in rows])
-        finally:
-            con.close()
+        self.assertIsNone(catalog.get_track_rating("aaa", "jeff"))
+        self.assertIsNone(catalog.get_track_rating("bbb", "jeff"))
 
     def test_set_change_clear(self):
         self.assertTrue(catalog.set_track_rating("aaa", "like"))
@@ -72,38 +67,18 @@ class RatingTests(unittest.TestCase):
         self.assertTrue(catalog.song_matches_rating_filter("like", "liked_loved"))
         self.assertTrue(catalog.song_matches_rating_filter("love", "liked_loved"))
         self.assertTrue(catalog.song_matches_rating_filter(None, "unrated"))
+        self.assertTrue(catalog.song_matches_rating_filter("like", "rated"))
+        self.assertFalse(catalog.song_matches_rating_filter(None, "rated"))
         self.assertTrue(catalog.song_matches_rating_filter("dislike", "disliked"))
         self.assertTrue(catalog.song_excluded_for_playback("dislike", exclude_disliked=True))
         self.assertFalse(catalog.song_excluded_for_playback("like", exclude_disliked=True))
         self.assertFalse(catalog.song_excluded_for_playback(None, exclude_disliked=False))
 
-    def test_upsert_preserves_rating(self):
-        path = os.path.join(self.tmp.name, "a.mp3")
-        catalog.set_track_rating(path, "dislike")
-        con = catalog.connect()
-        try:
-            catalog._upsert_track(
-                con,
-                path,
-                {
-                    "artist": "A",
-                    "title": "T",
-                    "album": "Al",
-                    "albumartist": "",
-                    "collection": "",
-                    "genre": "",
-                    "duration_secs": 1.0,
-                    "format": "mp3",
-                    "bitrate_kbps": 320,
-                },
-                1,
-                100,
-            )
-            con.commit()
-            row = con.execute("SELECT rating FROM tracks WHERE path = ?", (path,)).fetchone()
-            self.assertEqual("dislike", row["rating"])
-        finally:
-            con.close()
+    def test_profile_rating_round_trip(self):
+        catalog.set_track_rating("aaa", "dislike")
+        self.assertEqual(catalog.get_track_rating("aaa", "jeff"), "dislike")
+        catalog.set_track_rating("aaa", None)
+        self.assertIsNone(catalog.get_track_rating("aaa", "jeff"))
 
     def test_query_rating_filter(self):
         catalog.set_track_rating("aaa", "love")
@@ -119,6 +94,19 @@ class RatingTests(unittest.TestCase):
         catalog.set_track_rating("bbb", "dislike")
         excluded = catalog.query_track_tags(exclude_disliked=True)
         self.assertEqual(1, len(excluded))
+        rated_any = catalog.query_track_tags(rating="rated")
+        self.assertEqual(2, len(rated_any))
+        unrated = catalog.query_track_tags(rating="unrated")
+        self.assertEqual(0, len(unrated))
+
+    def test_list_track_ratings_for_song(self):
+        catalog.set_track_rating("aaa", "love", profile_id="jeff")
+        catalog.set_track_rating("aaa", "like", profile_id="trang")
+        rows = catalog.list_track_ratings_for_song("aaa")
+        self.assertEqual(2, len(rows))
+        self.assertEqual("jeff", rows[0]["profile_id"])
+        self.assertEqual("love", rows[0]["rating"])
+        self.assertEqual("trang", rows[1]["profile_id"])
 
 
 if __name__ == "__main__":

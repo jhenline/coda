@@ -36,8 +36,12 @@
   const nowBoxOwnActions = $("now-box-own-actions");
   const nowBoxOwnAdd = $("now-box-own-add");
   const nowBoxRating = $("now-box-rating");
+  const nowBoxRatingsOthers = $("now-box-ratings-others");
+  const editHouseholdRatings = $("edit-household-ratings");
+  const householdRatingsCache = new Map();
   const skipDislikedEl = $("skip-disliked");
   const askWhereToPlayEl = $("ask-where-to-play");
+  const showHouseholdRatingsEl = $("show-household-ratings");
   let radioNowQuery = null;
   const aboutCache = new Map();
   const aboutPending = new Map();
@@ -114,7 +118,15 @@
   let artistRows = [];
   let albumRows = [];
   let editingId = null;
-  const QUEUE_STORAGE_KEY = "coda-queue";
+  const PROFILE_STORAGE_KEY = "coda.profileId";
+  let profileId = localStorage.getItem(PROFILE_STORAGE_KEY) || "jeff";
+  const profileSelect = $("profile-select");
+  function queueStorageKey() {
+    return `coda-queue-${profileId}`;
+  }
+  function profileHeaders() {
+    return { "X-Coda-Profile": profileId };
+  }
   const NOW_PLAYING_KEY = "coda.nowPlaying";
   const QUEUE_COLLAPSED_KEY = "coda.queueCollapsed";
   const PLAYER_DOCK_COLLAPSED_KEY = "coda.playerDockCollapsed";
@@ -202,6 +214,7 @@
   const COLUMNS_STORAGE_KEY = "coda.columns";
   const SKIP_DISLIKED_KEY = "coda.skipDisliked";
   const ASK_WHERE_KEY = "coda.askWhereToPlay";
+  const SHOW_HOUSEHOLD_RATINGS_KEY = "coda.showHouseholdRatings";
   const SEARCH_MODE_KEY = "coda.searchMode";
   function parseSearchMode(value) {
     if (value === "songs" || value === "albums") return value;
@@ -670,8 +683,14 @@
         const muteLabel = d.mute ? "Unmute" : "Mute";
         const note = String(d.note || "").trim();
         const errText = d.reachable === false ? (d.error || "unreachable") : "";
-        const sub = [note, errText].filter(Boolean).join(" · ");
+        const occ = d.occupied_by;
+        const occLabel =
+          occ && occ.profile_id !== profileId
+            ? `In use: ${occ.name || occ.profile_id}`
+            : "";
+        const sub = [occLabel, note, errText].filter(Boolean).join(" · ");
         const subHtml = sub ? `<span class="device-host">${escapeHtml(sub)}</span>` : "";
+        const occBlocked = Boolean(occ && occ.profile_id !== profileId);
         const yamahaBtn = d.yamaha
           ? `<button type="button" class="btn tiny" data-action="open-receiver">Receiver Controls</button>`
           : "";
@@ -680,7 +699,7 @@
             <div class="device-identity">
             ${deviceReorderHtml(index, count, d.name)}
             <label class="device-main">
-              <input type="checkbox" data-action="select-device"${checked} />
+              <input type="checkbox" data-action="select-device"${checked}${occBlocked ? " disabled" : ""} />
               <span class="device-meta">
                 <strong>${escapeHtml(d.name)}</strong>
                 ${subHtml}
@@ -826,6 +845,7 @@
     syncPauseButton();
     syncNowPlayingRating(songRating(song));
     hydrateSongRating(song);
+    refreshNowPlayingHouseholdRatings(song.id).catch(() => {});
     if (libraryTableMode === "tracks") renderRows();
     renderQueue();
     placePlayerBar();
@@ -863,6 +883,10 @@
     return localStorage.getItem(ASK_WHERE_KEY) === "1";
   }
 
+  function showHouseholdRatingsEnabled() {
+    return localStorage.getItem(SHOW_HOUSEHOLD_RATINGS_KEY) === "1";
+  }
+
   function filterForPlayback(list) {
     if (!skipDislikedEnabled()) return list;
     return list.filter((s) => !isDisliked(s));
@@ -894,6 +918,82 @@
     return "—";
   }
 
+  function householdRatingSentence(name, rating, { thisTrack = true } = {}) {
+    const target = thisTrack ? "this track" : "this";
+    if (rating === "dislike") return `${name} disliked ${target}`;
+    if (rating === "like") return `${name} liked ${target}`;
+    if (rating === "love") return `${name} loved ${target}`;
+    return "";
+  }
+
+  function formatOthersRatingsLine(household) {
+    if (!Array.isArray(household) || !household.length) return "";
+    const others = household.filter((row) => row.profile_id !== profileId);
+    const parts = others.map((row) => householdRatingSentence(row.name, row.rating));
+    return parts.filter(Boolean).join(" · ");
+  }
+
+  function paintHouseholdRatingsEl(el, text) {
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+  }
+
+  async function fetchHouseholdRatings(songId) {
+    if (!songId) return { household: [] };
+    if (householdRatingsCache.has(songId)) return householdRatingsCache.get(songId);
+    const data = await api(`/api/songs/${encodeURIComponent(songId)}/ratings`);
+    householdRatingsCache.set(songId, data);
+    return data;
+  }
+
+  function invalidateHouseholdRatingsCache(songId) {
+    if (songId) householdRatingsCache.delete(songId);
+  }
+
+  async function refreshNowPlayingHouseholdRatings(songId) {
+    if (!showHouseholdRatingsEnabled()) {
+      paintHouseholdRatingsEl(nowBoxRatingsOthers, "");
+      return;
+    }
+    if (!songId || currentStation || currentYoutube) {
+      paintHouseholdRatingsEl(nowBoxRatingsOthers, "");
+      return;
+    }
+    try {
+      const data = await fetchHouseholdRatings(songId);
+      paintHouseholdRatingsEl(nowBoxRatingsOthers, formatOthersRatingsLine(data.household));
+    } catch {
+      paintHouseholdRatingsEl(nowBoxRatingsOthers, "");
+    }
+  }
+
+  async function refreshEditHouseholdRatings(songId) {
+    if (!editHouseholdRatings || !songId) return;
+    if (!showHouseholdRatingsEnabled()) {
+      paintHouseholdRatingsEl(editHouseholdRatings, "");
+      return;
+    }
+    try {
+      const data = await fetchHouseholdRatings(songId);
+      const lines = (data.household || []).map((row) =>
+        householdRatingSentence(row.name, row.rating, { thisTrack: false })
+      );
+      if (!lines.filter(Boolean).length) {
+        paintHouseholdRatingsEl(editHouseholdRatings, "");
+        return;
+      }
+      paintHouseholdRatingsEl(editHouseholdRatings, lines.filter(Boolean).join(" · "));
+    } catch {
+      paintHouseholdRatingsEl(editHouseholdRatings, "");
+    }
+  }
+
   function syncNowPlayingRating(rating) {
     if (!nowBoxRating) return;
     const show = Boolean(playingId) && !currentStation && !currentYoutube;
@@ -915,6 +1015,9 @@
     saveQueue();
     if (playingId === songId) syncNowPlayingRating(rating);
     if (libraryTableMode === "tracks") renderRows();
+    invalidateHouseholdRatingsCache(songId);
+    if (playingId === songId) refreshNowPlayingHouseholdRatings(songId).catch(() => {});
+    if (editingId === songId) refreshEditHouseholdRatings(songId).catch(() => {});
   }
 
   async function setSongRating(songId, rating) {
@@ -925,6 +1028,9 @@
     const id = updated.id || songId;
     updateSongRatingLocal(id, updated.rating || null);
     if (id !== songId) updateSongRatingLocal(songId, null);
+    invalidateHouseholdRatingsCache(songId);
+    if (playingId === songId) refreshNowPlayingHouseholdRatings(songId).catch(() => {});
+    if (editingId === songId) refreshEditHouseholdRatings(songId).catch(() => {});
     return updated;
   }
 
@@ -1072,7 +1178,7 @@
     queueRevision = Number(data && data.revision);
     if (!Number.isFinite(queueRevision) || queueRevision < 0) queueRevision = 0;
     try {
-      localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify({ items: queue, index: queueIndex }));
+      localStorage.setItem(queueStorageKey(), JSON.stringify({ items: queue, index: queueIndex }));
     } catch {
       /* storage full; the queue still works for this page view */
     }
@@ -1080,7 +1186,7 @@
 
   function loadQueue() {
     try {
-      const raw = JSON.parse(localStorage.getItem(QUEUE_STORAGE_KEY) || "null");
+      const raw = JSON.parse(localStorage.getItem(queueStorageKey()) || "null");
       applyServerQueueState(raw || { items: [], index: -1, revision: 0 });
     } catch {
       queue = [];
@@ -1092,7 +1198,7 @@
   async function loadQueueFromServer() {
     let localBackup = null;
     try {
-      localBackup = JSON.parse(localStorage.getItem(QUEUE_STORAGE_KEY) || "null");
+      localBackup = JSON.parse(localStorage.getItem(queueStorageKey()) || "null");
     } catch {
       localBackup = null;
     }
@@ -1144,7 +1250,7 @@
     try {
       fetch("/api/player/library-queue", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...profileHeaders() },
         body: JSON.stringify({ items: queue, index: queueIndex, revision: queueRevision }),
         keepalive: true,
       });
@@ -1155,7 +1261,7 @@
 
   function saveQueue() {
     try {
-      localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify({ items: queue, index: queueIndex }));
+      localStorage.setItem(queueStorageKey(), JSON.stringify({ items: queue, index: queueIndex }));
     } catch {
       /* storage full; the queue still works for this page view */
     }
@@ -1165,7 +1271,7 @@
   async function syncQueueToServer() {
     const res = await fetch("/api/player/library-queue", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...profileHeaders() },
       body: JSON.stringify({ items: queue, index: queueIndex, revision: queueRevision }),
     });
     const text = await res.text();
@@ -1383,13 +1489,17 @@
       return;
     }
     playWhereRooms.innerHTML = playerDevices
-      .map(
-        (d) => `
+      .map((d) => {
+        const occ = d.occupied_by;
+        const blocked = Boolean(occ && occ.profile_id !== profileId);
+        const occHint =
+          blocked && occ.name ? ` (${occ.name})` : blocked ? " (in use)" : "";
+        return `
           <label class="play-where-room">
-            <input type="checkbox" data-room-id="${d.id}"${d.selected ? " checked" : ""} />
-            <span>${escapeHtml(d.name)}</span>
-          </label>`
-      )
+            <input type="checkbox" data-room-id="${d.id}"${d.selected ? " checked" : ""}${blocked ? " disabled" : ""} />
+            <span>${escapeHtml(d.name)}${escapeHtml(occHint)}</span>
+          </label>`;
+      })
       .join("");
   }
 
@@ -1654,7 +1764,11 @@
     if (!(await ensureOutputChosen())) return;
     const items = filterForPlayback(source).map(queueItem);
     if (!items.length) {
-      setStatus(skipDislikedEnabled() ? "No playable songs (disliked tracks are skipped)" : "No songs to play");
+      setStatus(
+        skipDislikedEnabled()
+          ? "No playable songs (your disliked tracks are skipped)"
+          : "No songs to play"
+      );
       return;
     }
     if (shuffle) {
@@ -1730,14 +1844,30 @@
       remaining[0] && remaining[0].id === song.id
         ? remaining
         : [queueItem(song), ...remaining.filter((item) => item.id !== song.id)];
-    await api("/api/player/play", {
-      method: "POST",
-      body: JSON.stringify({
-        song_id: song.id,
-        media_base_url: window.location.origin,
-        queue: queueItems,
-      }),
-    });
+    const playBody = {
+      song_id: song.id,
+      media_base_url: window.location.origin,
+      queue: queueItems,
+      takeover: false,
+    };
+    try {
+      await api("/api/player/play", {
+        method: "POST",
+        body: JSON.stringify(playBody),
+      });
+    } catch (err) {
+      const occ = err.detail && err.detail.occupant;
+      const who = occ ? occ.name || occ.profile_id : "";
+      if (err.status === 409 && who && window.confirm(`${who} is using those speakers. Take over?`)) {
+        playBody.takeover = true;
+        await api("/api/player/play", {
+          method: "POST",
+          body: JSON.stringify(playBody),
+        });
+      } else {
+        throw err;
+      }
+    }
     ignoreRemoteStopUntil = Date.now() + 4000;
     markHouseTrackLoadStart();
     up2Hint.classList.remove("is-error");
@@ -2071,7 +2201,7 @@
 
   async function api(path, options = {}) {
     const res = await fetch(path, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      headers: { "Content-Type": "application/json", ...profileHeaders(), ...(options.headers || {}) },
       ...options,
     });
     let data = null;
@@ -2083,7 +2213,13 @@
     }
     if (!res.ok) {
       const detail = data?.detail || res.statusText;
-      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      const err =
+        detail && typeof detail === "object" && detail.message
+          ? new Error(detail.message)
+          : new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      err.status = res.status;
+      if (detail && typeof detail === "object") err.detail = detail;
+      throw err;
     }
     return data;
   }
@@ -2453,6 +2589,7 @@
     nowBoxInfo.hidden = true;
     if (nowBoxLookup) nowBoxLookup.hidden = true;
     if (nowBoxRating) nowBoxRating.hidden = true;
+    paintHouseholdRatingsEl(nowBoxRatingsOthers, "");
     radioNowQuery = null;
     clearOwnPrompt();
   }
@@ -2568,6 +2705,11 @@
     if (askWhereToPlayEl) askWhereToPlayEl.checked = on;
   }
 
+  function applyShowHouseholdRatings(on) {
+    localStorage.setItem(SHOW_HOUSEHOLD_RATINGS_KEY, on ? "1" : "0");
+    if (showHouseholdRatingsEl) showHouseholdRatingsEl.checked = on;
+  }
+
   if (skipDislikedEl) {
     applySkipDisliked(skipDislikedEnabled());
     skipDislikedEl.addEventListener("change", () => {
@@ -2580,6 +2722,22 @@
     applyAskWhereToPlay(askWhereToPlayEnabled());
     askWhereToPlayEl.addEventListener("change", () => {
       applyAskWhereToPlay(askWhereToPlayEl.checked);
+      closeOptionsMenu();
+    });
+  }
+
+  if (showHouseholdRatingsEl) {
+    applyShowHouseholdRatings(showHouseholdRatingsEnabled());
+    showHouseholdRatingsEl.addEventListener("change", () => {
+      const on = showHouseholdRatingsEl.checked;
+      applyShowHouseholdRatings(on);
+      if (on) {
+        if (playingId) refreshNowPlayingHouseholdRatings(playingId).catch(() => {});
+        if (editingId) refreshEditHouseholdRatings(editingId).catch(() => {});
+      } else {
+        paintHouseholdRatingsEl(nowBoxRatingsOthers, "");
+        paintHouseholdRatingsEl(editHouseholdRatings, "");
+      }
       closeOptionsMenu();
     });
   }
@@ -2918,6 +3076,7 @@
   function openEdit(song) {
     editingId = song.id;
     editSongLabel.textContent = `${song.artist} — ${song.title}`;
+    refreshEditHouseholdRatings(song.id).catch(() => {});
     editArtist.value = song.artist || "";
     editTitle.value = song.title || "";
     editAlbum.value = song.album || "";
@@ -4313,6 +4472,32 @@
 
   $("btn-rescan").addEventListener("click", closeOptionsMenu);
 
+  async function openMyRatings() {
+    closeOptionsMenu();
+    setSource("library");
+    searchEl.value = "";
+    if (confidenceEl) confidenceEl.value = "";
+    libraryView = { artistId: "", artistName: "", albumId: "", albumName: "" };
+    if (ratingFilterEl) ratingFilterEl.value = "rated";
+    columnPrefs.rating = true;
+    saveColumnPrefs();
+    renderColumnsPanel();
+    applyColumnVisibility();
+    try {
+      await setSearchMode("songs");
+      setStatus("Showing your rated tracks");
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  const btnMyRatings = $("btn-my-ratings");
+  if (btnMyRatings) {
+    btnMyRatings.addEventListener("click", () => {
+      openMyRatings().catch((err) => setStatus(err.message, true));
+    });
+  }
+
   $("btn-directions").addEventListener("click", () => {
     closeOptionsMenu();
     $("directions-dialog").showModal();
@@ -5089,6 +5274,10 @@
       return;
     }
     const status = String(data.status || "stop").toLowerCase();
+    const sessionProfile = data.session_profile_id || data.profile_id || "";
+    if (sessionProfile && sessionProfile !== profileId) {
+      return;
+    }
     const songId = data.song_id || "";
     const remaining = Array.isArray(data.queue) ? data.queue.filter(Boolean) : [];
     const live = status === "play" || status === "pause" || status === "loading" || status === "load";
@@ -5183,7 +5372,50 @@
     if (document.visibilityState === "hidden") flushQueueKeepalive();
   });
 
+  async function loadProfiles() {
+    if (!profileSelect) return;
+    try {
+      const data = await api("/api/profiles");
+      const list = data.profiles || [];
+      profileSelect.innerHTML = list
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}</option>`)
+        .join("");
+      if (list.some((p) => p.id === profileId)) {
+        profileSelect.value = profileId;
+      } else if (list.length) {
+        profileId = list[0].id;
+        localStorage.setItem(PROFILE_STORAGE_KEY, profileId);
+        profileSelect.value = profileId;
+      }
+    } catch {
+      profileSelect.innerHTML = `<option value="jeff">Jeff</option>`;
+    }
+  }
+
+  async function onProfileChange() {
+    if (!profileSelect) return;
+    const next = profileSelect.value;
+    if (!next || next === profileId) return;
+    profileId = next;
+    localStorage.setItem(PROFILE_STORAGE_KEY, profileId);
+    queue = [];
+    queueIndex = -1;
+    queueRevision = 0;
+    await loadQueueFromServer();
+    renderQueue();
+    loadSongs().catch((err) => setStatus(err.message, true));
+    loadToBuy().catch(() => {});
+    if (outputIsRemote()) loadPlayerConfig();
+  }
+
+  if (profileSelect) {
+    profileSelect.addEventListener("change", () => {
+      onProfileChange().catch((err) => setStatus(err.message, true));
+    });
+  }
+
   void (async () => {
+    await loadProfiles();
     await loadQueueFromServer();
     renderQueue();
     bindPlayerDock();

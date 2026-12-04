@@ -149,6 +149,25 @@ body::before {
   color: var(--ink);
 }
 
+.now-box-ratings-others,
+.household-ratings {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0.2rem 0 0;
+  line-height: 1.35;
+}
+
+.profile-pick select {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  max-width: 8rem;
+}
+
 .hero-tools {
   display: flex;
   align-items: center;
