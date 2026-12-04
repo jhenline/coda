@@ -49,6 +49,8 @@
   const queuePanel = $("queue-panel");
   const queueList = $("queue-list");
   const queueToggle = $("btn-queue-toggle");
+  const queueToggleCount = $("queue-toggle-count");
+  const queueToggleAction = $("queue-toggle-action");
   const scrubber = $("player-scrubber");
   const timeElapsed = $("player-time-elapsed");
   const timeDuration = $("player-time-duration");
@@ -1300,10 +1302,26 @@
     }
   }
 
+  function syncQueueToggleLabel() {
+    if (!queueToggle || !queueToggleCount || !queueToggleAction) return;
+    if (!queue.length) {
+      queueToggleCount.textContent = "Queue";
+      queueToggleAction.textContent = "";
+      queueToggle.removeAttribute("aria-label");
+      return;
+    }
+    const count = `${queue.length} in queue`;
+    const action = queueCollapsed ? "Show queue" : "Hide queue";
+    queueToggleCount.textContent = count;
+    queueToggleAction.textContent = ` · ${action}`;
+    queueToggle.setAttribute("aria-label", `${count}, ${action.toLowerCase()}`);
+  }
+
   function applyQueueCollapsed() {
     queuePanel.classList.toggle("is-collapsed", queueCollapsed);
     queueToggle.setAttribute("aria-expanded", queueCollapsed ? "false" : "true");
     queueToggle.title = queueCollapsed ? "Show queue" : "Hide queue";
+    syncQueueToggleLabel();
   }
 
   function setQueueCollapsed(on) {
@@ -1316,11 +1334,10 @@
     if (!queue.length) {
       queuePanel.hidden = true;
       queueList.replaceChildren();
-      queueToggle.textContent = "Queue";
+      syncQueueToggleLabel();
       return;
     }
     queuePanel.hidden = false;
-    queueToggle.textContent = `${queue.length} in queue`;
     applyQueueCollapsed();
     queueList.innerHTML = queue
       .map((item, i) => {

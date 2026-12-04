@@ -132,7 +132,10 @@
       </div>
       <div class="queue-panel" id="queue-panel" hidden>
         <div class="queue-head">
-          <button type="button" class="queue-toggle" id="btn-queue-toggle" aria-expanded="true" aria-controls="queue-list" title="Hide queue">Queue</button>
+          <button type="button" class="queue-toggle" id="btn-queue-toggle" aria-expanded="true" aria-controls="queue-list" title="Hide queue">
+            <span class="queue-toggle-count" id="queue-toggle-count">Queue</span>
+            <span class="queue-toggle-action" id="queue-toggle-action" aria-hidden="true"></span>
+          </button>
           <button type="button" class="btn tiny" id="btn-queue-clear">Clear</button>
         </div>
         <ol class="queue-list" id="queue-list"></ol>

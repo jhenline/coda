@@ -1550,6 +1550,15 @@ body::before {
   text-transform: inherit;
   cursor: pointer;
   text-align: left;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.queue-toggle-action {
+  color: var(--player-muted);
+  font-weight: 500;
 }
 
 .queue-panel.is-collapsed .queue-list {
