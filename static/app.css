@@ -1512,6 +1512,29 @@ body::before {
   flex-shrink: 0;
 }
 
+.browser-volume {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 14rem;
+}
+
+.browser-volume[hidden] {
+  display: none !important;
+}
+
+.browser-volume .volume-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 7rem;
+}
+
+.browser-volume .volume-nudge {
+  flex-shrink: 0;
+}
+
 .player-bar .btn {
   background: var(--player-btn);
   border-color: var(--player-btn-line);
@@ -2467,6 +2490,14 @@ dialog h2 {
   html.player-docked.player-dock-collapsed .player-controls {
     flex-wrap: nowrap;
     gap: 0.35rem;
+  }
+
+  html.player-docked.player-dock-collapsed .browser-volume {
+    max-width: 9rem;
+  }
+
+  html.player-docked.player-dock-collapsed .browser-volume .volume-slider {
+    max-width: 4.5rem;
   }
 
   html.player-docked.player-dock-collapsed .now-box-art .art {

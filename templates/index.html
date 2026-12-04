@@ -128,6 +128,11 @@
           <button type="button" class="btn tiny" id="btn-next" title="Play the next queued song">Next</button>
           <button type="button" class="btn tiny" id="btn-stop" title="Stop playback">Stop</button>
         </div>
+        <div class="browser-volume" id="browser-volume" hidden>
+          <button type="button" class="volume-nudge" id="browser-volume-down" aria-label="Quieter">−</button>
+          <input type="range" id="browser-volume-slider" class="volume-slider" min="0" max="100" value="100" step="1" aria-label="Volume" />
+          <button type="button" class="volume-nudge" id="browser-volume-up" aria-label="Louder">+</button>
+        </div>
         <button type="button" class="now-box-collapse player-dock-toggle" id="btn-dock-toggle-bar" aria-expanded="true" aria-label="Hide now playing" title="Hide now playing"></button>
       </div>
       <div class="queue-panel" id="queue-panel" hidden>
@@ -544,6 +549,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=92"></script>
+  <script src="/static/app.js?v=93"></script>
 </body>
 </html>

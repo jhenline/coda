@@ -75,6 +75,10 @@
   const receiverVolumeDown = $("receiver-volume-down");
   const receiverVolumeUp = $("receiver-volume-up");
   const receiverVolumeValue = $("receiver-volume-value");
+  const browserVolume = $("browser-volume");
+  const browserVolumeSlider = $("browser-volume-slider");
+  const browserVolumeDown = $("browser-volume-down");
+  const browserVolumeUp = $("browser-volume-up");
   let receiverVolumeDragging = false;
   let receiverVolumeTimer = null;
   const sound2ch = $("btn-sound-2ch");
@@ -180,6 +184,7 @@
   let toneSaveTimers = {};
   const REMOTE_FETCH_WAIT_MS = 6000;
   const OUTPUT_STORAGE_KEY = "coda.output";
+  const BROWSER_VOLUME_KEY = "coda.browserVolume";
   const SOURCE_STORAGE_KEY = "coda.source";
   const SOURCE_IDS = ["radio", "library", "youtube"];
 
@@ -464,6 +469,30 @@
     }
   }
 
+  function readBrowserVolumePct() {
+    const raw = localStorage.getItem(BROWSER_VOLUME_KEY);
+    const n = raw == null ? 100 : Number(raw);
+    if (!Number.isFinite(n)) return 100;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+
+  function applyBrowserVolume(pct) {
+    const v = Math.max(0, Math.min(100, Math.round(pct)));
+    player.volume = v / 100;
+    if (browserVolumeSlider) browserVolumeSlider.value = String(v);
+  }
+
+  function saveBrowserVolume(pct) {
+    const v = Math.max(0, Math.min(100, Math.round(pct)));
+    localStorage.setItem(BROWSER_VOLUME_KEY, String(v));
+    player.volume = v / 100;
+    if (browserVolumeSlider) browserVolumeSlider.value = String(v);
+  }
+
+  function syncBrowserVolumeUi() {
+    if (browserVolume) browserVolume.hidden = outputIsRemote();
+  }
+
   function syncOutputUi() {
     const remote = outputIsRemote();
     up2DevicesWrap.hidden = !remote;
@@ -474,6 +503,7 @@
     }
     syncDeviceHeaderButtons();
     syncOutputDest();
+    syncBrowserVolumeUi();
   }
 
   function setSource(id, { focus = false } = {}) {
@@ -4722,6 +4752,22 @@
   }
   if (receiverVolumeDown) receiverVolumeDown.addEventListener("click", () => nudgeReceiverVolume(-1));
   if (receiverVolumeUp) receiverVolumeUp.addEventListener("click", () => nudgeReceiverVolume(1));
+
+  applyBrowserVolume(readBrowserVolumePct());
+  if (browserVolumeSlider) {
+    browserVolumeSlider.addEventListener("input", () => {
+      const volume = Number(browserVolumeSlider.value);
+      if (!Number.isFinite(volume)) return;
+      saveBrowserVolume(volume);
+    });
+  }
+  function nudgeBrowserVolume(delta) {
+    if (!browserVolumeSlider || browserVolume.hidden) return;
+    const next = Math.max(0, Math.min(100, Math.round(Number(browserVolumeSlider.value) + delta)));
+    saveBrowserVolume(next);
+  }
+  if (browserVolumeDown) browserVolumeDown.addEventListener("click", () => nudgeBrowserVolume(-1));
+  if (browserVolumeUp) browserVolumeUp.addEventListener("click", () => nudgeBrowserVolume(1));
 
   receiverInput.addEventListener("change", async () => {
     const code = receiverInput.value;
