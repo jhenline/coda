@@ -827,6 +827,10 @@ body::before {
   min-height: var(--tap-min);
 }
 
+.btn.is-busy {
+  pointer-events: none;
+}
+
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;

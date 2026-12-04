@@ -819,7 +819,7 @@
     clearNowPlaying();
   }
 
-  function showNowPlaying(song, { paused = false } = {}) {
+  function showNowPlaying(song, { paused = false, clearStarting = true } = {}) {
     renderNowPlayingBox({
       title: song.title || "",
       album: song.album || "",
@@ -850,6 +850,10 @@
     renderQueue();
     placePlayerBar();
     saveNowPlaying();
+    if (clearStarting) {
+      clearPlayStarting();
+      setStatus("");
+    }
   }
 
   function queueItem(song) {
@@ -1469,6 +1473,9 @@
   const playWhereHouseChoice = $("play-where-house-choice");
   const playWhereConfirm = $("play-where-confirm");
   let playWhereResolver = null;
+  let playWhereDevicesLoading = false;
+  let playWhereDevicesLoad = null;
+  let playStartingSongId = null;
 
   function playWhereDest() {
     const picked = playWhereForm && playWhereForm.querySelector('input[name="play-where"]:checked');
@@ -1482,8 +1489,22 @@
     playWhereError.classList.toggle("is-error", Boolean(message));
   }
 
+  function syncPlayWhereConfirm() {
+    if (!playWhereConfirm) return;
+    if (playWhereDevicesLoading && playWhereDest() === "up2stream") {
+      playWhereConfirm.disabled = true;
+      return;
+    }
+    playWhereConfirm.disabled = false;
+  }
+
   function renderPlayWhereRooms() {
     if (!playWhereRooms) return;
+    if (playWhereDevicesLoading) {
+      playWhereRooms.innerHTML =
+        `<p class="dialog-song" role="status">Loading house locations…</p>`;
+      return;
+    }
     if (!playerDevices.length) {
       playWhereRooms.innerHTML = `<p class="device-host">Add a house location from Send to.</p>`;
       return;
@@ -1507,6 +1528,7 @@
     const house = playWhereDest() === "up2stream";
     if (playWhereRooms) playWhereRooms.hidden = !house;
     showPlayWhereError("");
+    syncPlayWhereConfirm();
   }
 
   function closePlayWhere(result) {
@@ -1518,6 +1540,13 @@
 
   async function confirmPlayWhere() {
     const dest = playWhereDest();
+    if (dest === "up2stream" && playWhereDevicesLoad) {
+      try {
+        await playWhereDevicesLoad;
+      } catch {
+        /* use whatever is cached */
+      }
+    }
     if (dest === "up2stream") {
       const houseRadio = playWhereForm && playWhereForm.querySelector('input[name="play-where"][value="up2stream"]');
       if (houseRadio && houseRadio.disabled) {
@@ -1575,18 +1604,26 @@
       }
       renderPlayWhereRooms();
       syncPlayWhereUi();
-      if (playWhereConfirm) playWhereConfirm.disabled = false;
+      syncPlayWhereConfirm();
       playWhereDialog.showModal();
     });
   }
 
   async function ensureOutputChosen(opts = {}) {
     if (!askWhereToPlayEnabled() && outputIsChosen()) return true;
-    try {
-      await loadPlayerConfig();
-    } catch {
-      /* rooms can still be chosen from whatever is cached */
-    }
+    playWhereDevicesLoading = true;
+    playWhereDevicesLoad = loadPlayerConfig()
+      .catch(() => {
+        /* rooms can still be chosen from whatever is cached */
+      })
+      .finally(() => {
+        playWhereDevicesLoading = false;
+        playWhereDevicesLoad = null;
+        if (playWhereDialog && playWhereDialog.open) {
+          renderPlayWhereRooms();
+          syncPlayWhereUi();
+        }
+      });
     return showPlayWhereDialog(opts);
   }
 
@@ -1603,7 +1640,7 @@
       } catch (err) {
         showPlayWhereError(err.message);
       } finally {
-        if (playWhereConfirm) playWhereConfirm.disabled = false;
+        syncPlayWhereConfirm();
       }
     });
   }
@@ -1660,13 +1697,24 @@
     queueActivated = true;
     try {
       if (outputIsRemote()) {
+        setPlayStarting({
+          songId: song.id,
+          message:
+            selectedDeviceNames().length > 1 ? "Joining speakers…" : "Starting playback…",
+        });
         await playOnDevice(song);
       } else {
+        setPlayStarting({ songId: song.id, message: "Loading track…" });
         stopRemotePoll();
         player.src = `/api/media/${song.id}`;
-        showNowPlaying(song);
+        showNowPlaying(song, { clearStarting: false });
         await player.play();
+        clearPlayStarting();
+        setStatus("");
       }
+    } catch (err) {
+      clearPlayStarting();
+      throw err;
     } finally {
       if (epoch === playbackEpoch) suppressQueueAdvance = false;
     }
@@ -1710,11 +1758,20 @@
   }
 
   async function beginSong(song) {
-    if (!(await ensureOutputChosen())) return;
-    placeInQueue(song);
-    saveQueue();
-    renderQueue();
-    await playSong(song);
+    setPlayStarting({ songId: song.id });
+    try {
+      if (!(await ensureOutputChosen())) {
+        clearPlayStarting();
+        return;
+      }
+      placeInQueue(song);
+      saveQueue();
+      renderQueue();
+      await playSong(song);
+    } catch (err) {
+      clearPlayStarting();
+      throw err;
+    }
   }
 
   async function advanceQueue() {
@@ -1750,6 +1807,7 @@
     try {
       await playSong(songFromQueueItem(queue[queueIndex]));
     } catch (err) {
+      clearPlayStarting();
       setStatus(err.message, true);
     } finally {
       queueAdvancing = false;
@@ -1786,6 +1844,7 @@
     try {
       await playSong(songFromQueueItem(queue[0]));
     } catch (err) {
+      clearPlayStarting();
       setStatus(err.message, true);
     }
   }
@@ -1835,7 +1894,10 @@
     if (!selectedDeviceNames().length) {
       throw new Error("Select at least one UP2STREAM device");
     }
-    if (selectedDeviceNames().length > 1) {
+    const multi = selectedDeviceNames().length > 1;
+    const startMsg = multi ? "Joining speakers…" : "Starting playback…";
+    setStatus(startMsg);
+    if (multi) {
       up2Hint.classList.remove("is-error");
       up2Hint.textContent = "Joining speakers…";
     }
@@ -2184,6 +2246,8 @@
     bodyEl.querySelectorAll("tr[data-id]").forEach((row) => {
       const btn = row.querySelector('[data-action="play"], [data-action="pause"]');
       if (!btn) return;
+      btn.disabled = false;
+      btn.classList.remove("is-busy");
       if (row.dataset.id === playingId) {
         btn.textContent = playbackPaused() ? "Play" : "Pause";
         btn.dataset.action = playbackPaused() ? "play" : "pause";
@@ -2197,6 +2261,23 @@
   function setStatus(msg, isError = false) {
     statusEl.textContent = msg || "";
     statusEl.style.color = isError ? "var(--danger)" : "var(--muted)";
+  }
+
+  function setPlayStarting({ songId, message } = {}) {
+    if (songId) playStartingSongId = songId;
+    if (message) setStatus(message);
+    if (!songId || !bodyEl) return;
+    const row = bodyEl.querySelector(`tr[data-id="${songId}"]`);
+    const btn = row && row.querySelector('[data-action="play"], [data-action="pause"]');
+    if (!btn) return;
+    btn.textContent = "…";
+    btn.disabled = true;
+    btn.classList.add("is-busy");
+  }
+
+  function clearPlayStarting() {
+    playStartingSongId = null;
+    updateRowPlayButtons();
   }
 
   async function api(path, options = {}) {
@@ -3196,8 +3277,8 @@
         openEdit(song);
       }
     } catch (err) {
+      clearPlayStarting();
       setStatus(err.message, true);
-      btn.disabled = false;
     }
   });
 
