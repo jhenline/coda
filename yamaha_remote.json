@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "HDMI3": {
+      "label": "Blu-ray",
+      "visible": true,
+      "volume": 40
+    },
+    "HDMI1": {
+      "label": "Xbox",
+      "visible": true,
+      "volume": 38
+    }
+  },
+  "order": [
+    "HDMI3",
+    "HDMI1"
+  ]
+}

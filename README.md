@@ -104,6 +104,16 @@ The options menu talks to a Yamaha RX-V673 at `HOST` in `yamaha.py`. It can turn
 
 When a house location marked **Attached to Yamaha receiver** is selected, or house playback starts with that location already selected, Coda tries to turn the receiver on, switch to the **4Stream** input, and set **2ch Stereo**. Failures are logged on the server and do not block playback. **Receiver Controls** on that location still handle volume, standby, and 7 Channel Stereo.
 
+#### Living room remote
+
+**Options → Living room remote** opens a large-touch remote for TV and gaming (separate from music playback). Buttons come from the receiver’s input list (`GET /api/yamaha/remote`); tap a source to power on and select that input, optionally applying a default volume you set per button.
+
+**Options → Customize living room buttons** lets you rename buttons (labels stored in Coda only), hide inputs, set optional **volume on select** (0–100), and reorder with ↑/↓. Changes are saved to `yamaha_remote.json`. All inputs are shown on the remote by default until you uncheck **Show on remote**.
+
+You can still edit `yamaha_remote.json` by hand; restart Coda after JSON or Python changes (production uvicorn has no `--reload`). Renaming inputs on the Yamaha receiver is optional and independent of Coda button labels.
+
+House music auto-prepare on play is unchanged. **Turn off** is always a separate button at the bottom of the remote.
+
 ---
 
 ## Library tools

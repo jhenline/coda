@@ -83,6 +83,23 @@
   const browserVolumeUp = $("browser-volume-up");
   let receiverVolumeDragging = false;
   let receiverVolumeTimer = null;
+  const avrRemoteDialog = $("avr-remote-dialog");
+  const avrRemoteStatus = $("avr-remote-status");
+  const avrRemoteActivities = $("avr-remote-activities");
+  const avrRemoteHint = $("avr-remote-hint");
+  const avrRemoteVolumeSlider = $("avr-remote-volume-slider");
+  const avrRemoteVolumeDown = $("avr-remote-volume-down");
+  const avrRemoteVolumeUp = $("avr-remote-volume-up");
+  const avrRemoteVolumeValue = $("avr-remote-volume-value");
+  const avrRemoteMute = $("btn-avr-remote-mute");
+  const avrRemoteRetry = $("btn-avr-remote-retry");
+  const avrCustomizeDialog = $("avr-customize-dialog");
+  const avrCustomizeList = $("avr-customize-list");
+  const avrCustomizeHint = $("avr-customize-hint");
+  const avrCustomizeForm = $("avr-customize-form");
+  let avrRemoteVolumeDragging = false;
+  let avrRemoteVolumeTimer = null;
+  let avrRemoteBusy = false;
   const sound2ch = $("btn-sound-2ch");
   const sound7ch = $("btn-sound-7ch");
   const SOUND_2CH = "2ch Stereo";
@@ -4538,6 +4555,311 @@
     loadReceiver();
   }
 
+  function setAvrRemoteBusy(busy) {
+    avrRemoteBusy = busy;
+    const buttons = avrRemoteActivities
+      ? [...avrRemoteActivities.querySelectorAll(".activity-btn")]
+      : [];
+    for (const btn of buttons) {
+      btn.disabled = busy;
+    }
+    if (avrRemoteMute) avrRemoteMute.disabled = busy || avrRemoteMute.dataset.allow !== "1";
+  }
+
+  function renderAvrRemoteStatus(data) {
+    if (!avrRemoteStatus) return;
+    if (!data.reachable) {
+      avrRemoteStatus.textContent = "Receiver not reachable";
+      return;
+    }
+    const power = (data.power || "").toLowerCase();
+    const on = power === "on";
+    if (!on) {
+      avrRemoteStatus.textContent =
+        power === "standby"
+          ? "Standby — tap a source below to turn on"
+          : "Off — tap a source below to turn on";
+      return;
+    }
+    const parts = ["On"];
+    if (data.input_name) parts.push(data.input_name);
+    if (Number.isFinite(Number(data.volume))) parts.push(`Volume ${Math.round(Number(data.volume))}`);
+    if (data.muted) parts.push("Muted");
+    avrRemoteStatus.textContent = parts.join(" · ");
+  }
+
+  function renderAvrRemoteActivities(data) {
+    if (!avrRemoteActivities) return;
+    avrRemoteActivities.replaceChildren();
+    const list = data.buttons || [];
+    const ready = Boolean(data.reachable);
+    for (const item of list) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn activity-btn";
+      if (item.selected) btn.classList.add("is-active");
+      btn.textContent = item.label;
+      btn.dataset.inputId = item.id;
+      btn.disabled = avrRemoteBusy || !ready;
+      btn.addEventListener("click", () => {
+        runAvrRemoteSelect(item.id).catch((err) => {
+          if (!avrRemoteHint) return;
+          avrRemoteHint.hidden = false;
+          avrRemoteHint.classList.add("is-error");
+          avrRemoteHint.textContent = err.message;
+        });
+      });
+      avrRemoteActivities.appendChild(btn);
+    }
+    const offBtn = document.createElement("button");
+    offBtn.type = "button";
+    offBtn.className = "btn activity-btn activity-btn-off";
+    offBtn.textContent = "Turn off";
+    offBtn.disabled = avrRemoteBusy || !ready;
+    offBtn.addEventListener("click", () => {
+      runAvrRemotePowerOff().catch((err) => {
+        if (!avrRemoteHint) return;
+        avrRemoteHint.hidden = false;
+        avrRemoteHint.classList.add("is-error");
+        avrRemoteHint.textContent = err.message;
+      });
+    });
+    avrRemoteActivities.appendChild(offBtn);
+  }
+
+  function renderAvrRemoteVolume(data) {
+    const on = (data.power || "").toLowerCase() === "on";
+    const vol = Number(data.volume);
+    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
+    if (avrRemoteVolumeSlider) {
+      if (Number.isFinite(vol) && !avrRemoteVolumeDragging) {
+        avrRemoteVolumeSlider.value = String(Math.round(vol));
+        if (avrRemoteVolumeValue) avrRemoteVolumeValue.textContent = String(Math.round(vol));
+      }
+      avrRemoteVolumeSlider.disabled = !ready || avrRemoteBusy;
+    }
+    if (avrRemoteVolumeDown) avrRemoteVolumeDown.disabled = !ready || avrRemoteBusy;
+    if (avrRemoteVolumeUp) avrRemoteVolumeUp.disabled = !ready || avrRemoteBusy;
+  }
+
+  function renderAvrRemoteMute(data) {
+    if (!avrRemoteMute) return;
+    const on = (data.power || "").toLowerCase() === "on";
+    const ready = Boolean(data.reachable) && on;
+    avrRemoteMute.dataset.allow = ready ? "1" : "0";
+    avrRemoteMute.disabled = !ready || avrRemoteBusy;
+    avrRemoteMute.textContent = data.muted ? "Unmute" : "Mute";
+    avrRemoteMute.dataset.muted = data.muted ? "1" : "0";
+  }
+
+  function renderAvrRemote(data) {
+    renderAvrRemoteStatus(data);
+    renderAvrRemoteActivities(data);
+    renderAvrRemoteVolume(data);
+    renderAvrRemoteMute(data);
+    if (avrRemoteHint) {
+      avrRemoteHint.hidden = true;
+      avrRemoteHint.textContent = "";
+      avrRemoteHint.classList.remove("is-error");
+    }
+    if (!data.reachable && avrRemoteHint) {
+      avrRemoteHint.hidden = false;
+      avrRemoteHint.classList.add("is-error");
+      avrRemoteHint.textContent = data.error || "Receiver not reachable";
+    }
+  }
+
+  function queueAvrRemoteVolumeSave(volume) {
+    if (avrRemoteVolumeValue) avrRemoteVolumeValue.textContent = String(volume);
+    clearTimeout(avrRemoteVolumeTimer);
+    avrRemoteVolumeTimer = setTimeout(() => {
+      api("/api/yamaha/volume", {
+        method: "POST",
+        body: JSON.stringify({ volume }),
+      })
+        .then(() => loadAvrRemote())
+        .catch((err) => {
+          if (!avrRemoteHint) return;
+          avrRemoteHint.hidden = false;
+          avrRemoteHint.classList.add("is-error");
+          avrRemoteHint.textContent = err.message;
+        });
+    }, 120);
+  }
+
+  function showAvrRemoteLoadError(err) {
+    const notFound = err && err.status === 404;
+    if (avrRemoteRetry) avrRemoteRetry.hidden = false;
+    if (avrRemoteActivities) avrRemoteActivities.replaceChildren();
+    if (avrRemoteStatus) {
+      avrRemoteStatus.textContent = notFound
+        ? "App needs a refresh"
+        : "Receiver not reachable";
+    }
+    if (avrRemoteHint) {
+      avrRemoteHint.hidden = false;
+      avrRemoteHint.classList.add("is-error");
+      avrRemoteHint.textContent = notFound
+        ? "Reload this page (pull down or close and reopen Coda), then open Living room remote again."
+        : (err && err.message) || "Receiver not reachable";
+    }
+    renderAvrRemoteVolume({ reachable: false, power: "standby" });
+    renderAvrRemoteMute({ reachable: false, power: "standby", muted: false });
+  }
+
+  async function loadAvrRemote() {
+    if (avrRemoteRetry) avrRemoteRetry.hidden = true;
+    try {
+      const data = await api("/api/yamaha/remote");
+      renderAvrRemote(data);
+    } catch (err) {
+      showAvrRemoteLoadError(err);
+      throw err;
+    }
+  }
+
+  async function runAvrRemoteSelect(inputId) {
+    if (avrRemoteBusy) return;
+    setAvrRemoteBusy(true);
+    if (avrRemoteHint) avrRemoteHint.hidden = true;
+    try {
+      await api("/api/yamaha/remote/select", {
+        method: "POST",
+        body: JSON.stringify({ input: inputId }),
+      });
+    } finally {
+      setAvrRemoteBusy(false);
+    }
+    await loadAvrRemote();
+  }
+
+  async function runAvrRemotePowerOff() {
+    if (avrRemoteBusy) return;
+    setAvrRemoteBusy(true);
+    if (avrRemoteHint) avrRemoteHint.hidden = true;
+    try {
+      await api("/api/yamaha/power", {
+        method: "POST",
+        body: JSON.stringify({ on: false }),
+      });
+    } finally {
+      setAvrRemoteBusy(false);
+    }
+    await loadAvrRemote();
+  }
+
+  function renderAvrCustomizeRows(data) {
+    if (!avrCustomizeList) return;
+    avrCustomizeList.replaceChildren();
+    const list = data.all_inputs || [];
+    const cfgInputs = (data.config && data.config.inputs) || {};
+    for (const item of list) {
+      const ov = cfgInputs[item.id] || {};
+      const row = document.createElement("div");
+      row.className = "avr-customize-row";
+      row.dataset.inputId = item.id;
+      const labelVal = ov.label !== undefined && ov.label !== null ? String(ov.label) : "";
+      const volVal = ov.volume !== undefined && ov.volume !== null ? String(ov.volume) : "";
+      const visible = ov.visible !== undefined ? Boolean(ov.visible) : true;
+      row.innerHTML = `
+        <div class="avr-customize-row-head">
+          <span class="avr-customize-receiver-name">${escapeHtml(item.receiver_name || item.id)}</span>
+          <span class="avr-customize-id">${escapeHtml(item.id)}</span>
+        </div>
+        <label class="field avr-customize-label">
+          <span>Button label</span>
+          <input type="text" name="label" value="${escapeHtml(labelVal)}" placeholder="${escapeHtml(item.receiver_name || item.id)}" autocomplete="off" />
+        </label>
+        <label class="field avr-customize-volume">
+          <span>Volume on select</span>
+          <input type="number" name="volume" min="0" max="100" step="1" value="${escapeHtml(volVal)}" placeholder="Leave blank" />
+        </label>
+        <label class="options-check avr-customize-show">
+          <input type="checkbox" name="visible"${visible ? " checked" : ""} />
+          Show on remote
+        </label>
+        <div class="avr-customize-order">
+          <button type="button" class="btn tiny" data-action="avr-move-up" aria-label="Move up">↑</button>
+          <button type="button" class="btn tiny" data-action="avr-move-down" aria-label="Move down">↓</button>
+        </div>
+      `;
+      avrCustomizeList.appendChild(row);
+    }
+  }
+
+  function collectAvrCustomizeConfig() {
+    const rows = avrCustomizeList
+      ? [...avrCustomizeList.querySelectorAll(".avr-customize-row")]
+      : [];
+    const order = [];
+    const inputs = {};
+    for (const row of rows) {
+      const id = row.dataset.inputId;
+      if (!id) continue;
+      order.push(id);
+      const labelEl = row.querySelector('[name="label"]');
+      const volEl = row.querySelector('[name="volume"]');
+      const visEl = row.querySelector('[name="visible"]');
+      const entry = {
+        visible: Boolean(visEl && visEl.checked),
+        label: labelEl ? labelEl.value.trim() : "",
+      };
+      const volRaw = volEl ? volEl.value.trim() : "";
+      if (volRaw !== "") {
+        const vol = Number(volRaw);
+        if (Number.isFinite(vol)) entry.volume = Math.max(0, Math.min(100, Math.round(vol)));
+      }
+      inputs[id] = entry;
+    }
+    return { inputs, order };
+  }
+
+  async function openAvrCustomizeDialog() {
+    if (!avrCustomizeDialog || !avrCustomizeDialog.showModal) return;
+    if (avrCustomizeHint) {
+      avrCustomizeHint.hidden = true;
+      avrCustomizeHint.textContent = "";
+      avrCustomizeHint.classList.remove("is-error");
+    }
+    try {
+      const data = await api("/api/yamaha/remote");
+      renderAvrCustomizeRows(data);
+      avrCustomizeDialog.showModal();
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  async function saveAvrCustomize() {
+    const body = collectAvrCustomizeConfig();
+    if (avrCustomizeHint) avrCustomizeHint.hidden = true;
+    try {
+      await api("/api/yamaha/remote", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+      if (avrCustomizeDialog) avrCustomizeDialog.close();
+      setStatus("Living room buttons saved");
+    } catch (err) {
+      if (avrCustomizeHint) {
+        avrCustomizeHint.hidden = false;
+        avrCustomizeHint.classList.add("is-error");
+        avrCustomizeHint.textContent = err.message;
+      }
+    }
+  }
+
+  function openAvrRemoteDialog() {
+    if (avrRemoteDialog && avrRemoteDialog.showModal) avrRemoteDialog.showModal();
+    loadAvrRemote().catch(() => {});
+  }
+
+  if (avrRemoteRetry) {
+    avrRemoteRetry.addEventListener("click", () => {
+      loadAvrRemote().catch(() => {});
+    });
+  }
+
   function renderReceiver(data) {
     const inputs = data.inputs || [];
     const current = data.input || "";
@@ -4656,6 +4978,48 @@
     btnMyRatings.addEventListener("click", () => {
       openMyRatings().catch((err) => setStatus(err.message, true));
     });
+  }
+
+  const btnAvrRemote = $("btn-avr-remote");
+  if (btnAvrRemote) {
+    btnAvrRemote.addEventListener("click", () => {
+      closeOptionsMenu();
+      openAvrRemoteDialog();
+    });
+  }
+
+  const btnAvrCustomize = $("btn-avr-customize");
+  if (btnAvrCustomize) {
+    btnAvrCustomize.addEventListener("click", () => {
+      closeOptionsMenu();
+      openAvrCustomizeDialog();
+    });
+  }
+
+  if (avrCustomizeList) {
+    avrCustomizeList.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn || !avrCustomizeList.contains(btn)) return;
+      const row = btn.closest(".avr-customize-row");
+      if (!row) return;
+      const action = btn.dataset.action;
+      if (action === "avr-move-up" && row.previousElementSibling) {
+        avrCustomizeList.insertBefore(row, row.previousElementSibling);
+      } else if (action === "avr-move-down" && row.nextElementSibling) {
+        avrCustomizeList.insertBefore(row.nextElementSibling, row);
+      }
+    });
+  }
+
+  if (avrCustomizeForm) {
+    avrCustomizeForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveAvrCustomize();
+    });
+  }
+  const btnAvrCustomizeCancel = $("btn-avr-customize-cancel");
+  if (btnAvrCustomizeCancel && avrCustomizeDialog) {
+    btnAvrCustomizeCancel.addEventListener("click", () => avrCustomizeDialog.close());
   }
 
   $("btn-directions").addEventListener("click", () => {
@@ -4784,6 +5148,56 @@
   }
   if (receiverVolumeDown) receiverVolumeDown.addEventListener("click", () => nudgeReceiverVolume(-1));
   if (receiverVolumeUp) receiverVolumeUp.addEventListener("click", () => nudgeReceiverVolume(1));
+
+  if (avrRemoteVolumeSlider) {
+    avrRemoteVolumeSlider.addEventListener("pointerdown", () => {
+      avrRemoteVolumeDragging = true;
+    });
+    const endAvrRemoteDrag = () => {
+      avrRemoteVolumeDragging = false;
+    };
+    avrRemoteVolumeSlider.addEventListener("pointerup", endAvrRemoteDrag);
+    avrRemoteVolumeSlider.addEventListener("pointercancel", endAvrRemoteDrag);
+    avrRemoteVolumeSlider.addEventListener("input", () => {
+      const volume = Number(avrRemoteVolumeSlider.value);
+      if (!Number.isFinite(volume)) return;
+      queueAvrRemoteVolumeSave(volume);
+    });
+  }
+  function nudgeAvrRemoteVolume(delta) {
+    if (!avrRemoteVolumeSlider || avrRemoteVolumeSlider.disabled) return;
+    const next = Math.max(0, Math.min(100, Math.round(Number(avrRemoteVolumeSlider.value) + delta)));
+    avrRemoteVolumeSlider.value = String(next);
+    queueAvrRemoteVolumeSave(next);
+  }
+  if (avrRemoteVolumeDown) {
+    avrRemoteVolumeDown.addEventListener("click", () => nudgeAvrRemoteVolume(-1));
+  }
+  if (avrRemoteVolumeUp) {
+    avrRemoteVolumeUp.addEventListener("click", () => nudgeAvrRemoteVolume(1));
+  }
+  if (avrRemoteMute) {
+    avrRemoteMute.addEventListener("click", async () => {
+      if (avrRemoteMute.disabled || avrRemoteBusy) return;
+      const turnOn = avrRemoteMute.dataset.muted !== "1";
+      avrRemoteMute.disabled = true;
+      if (avrRemoteHint) avrRemoteHint.hidden = true;
+      try {
+        await api("/api/yamaha/mute", {
+          method: "POST",
+          body: JSON.stringify({ on: turnOn }),
+        });
+        await loadAvrRemote();
+      } catch (err) {
+        if (avrRemoteHint) {
+          avrRemoteHint.hidden = false;
+          avrRemoteHint.classList.add("is-error");
+          avrRemoteHint.textContent = err.message;
+        }
+        avrRemoteMute.disabled = false;
+      }
+    });
+  }
 
   applyBrowserVolume(readBrowserVolumePct());
   if (browserVolumeSlider) {

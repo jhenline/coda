@@ -144,7 +144,14 @@ from yamaha import set_input as yamaha_set_input
 from yamaha import set_power as yamaha_set_power
 from yamaha import set_program as yamaha_set_program
 from yamaha import set_volume as yamaha_set_volume
+from yamaha import apply_activity as yamaha_apply_activity
+from yamaha import load_activities as yamaha_load_activities
+from yamaha import load_remote_config as yamaha_load_remote_config
 from yamaha import prepare_for_house_streaming as yamaha_prepare_for_house_streaming
+from yamaha import remote_layout as yamaha_remote_layout
+from yamaha import save_remote_config as yamaha_save_remote_config
+from yamaha import select_remote_input as yamaha_select_remote_input
+from yamaha import set_mute as yamaha_set_mute
 from yamaha import status as yamaha_status
 from year_lookup import MusicBrainzClient, lookup_year
 from youtube import YouTubeError
@@ -338,6 +345,30 @@ class YamahaProgramBody(BaseModel):
 
 class YamahaVolumeBody(BaseModel):
     volume: int = Field(ge=0, le=100)
+
+
+class YamahaMuteBody(BaseModel):
+    on: bool
+
+
+class YamahaActivityBody(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+
+
+class YamahaRemoteInputOverride(BaseModel):
+    label: str | None = None
+    visible: bool | None = None
+    volume: int | None = Field(default=None, ge=0, le=100)
+
+
+class YamahaRemotePutBody(BaseModel):
+    inputs: dict[str, YamahaRemoteInputOverride] = Field(default_factory=dict)
+    order: list[str] = Field(default_factory=list)
+
+
+class YamahaRemoteSelectBody(BaseModel):
+    input: str = Field(min_length=1, max_length=32)
+    volume: int | None = Field(default=None, ge=0, le=100)
 
 
 class RadioFavoriteBody(BaseModel):
@@ -2124,6 +2155,86 @@ def _yamaha_http_error(exc: Exception) -> HTTPException:
 def api_yamaha():
     try:
         return yamaha_status()
+    except YamahaError as e:
+        raise _yamaha_http_error(e) from e
+
+
+@app.get("/api/yamaha/activities")
+def api_yamaha_activities():
+    """Deprecated: use GET /api/yamaha/remote."""
+    return api_yamaha_remote()
+
+
+@app.get("/api/yamaha/remote")
+def api_yamaha_remote():
+    try:
+        return yamaha_remote_layout()
+    except YamahaError as exc:
+        try:
+            cfg = yamaha_load_remote_config()
+        except YamahaError:
+            cfg = {"inputs": {}, "order": []}
+        return {
+            "reachable": False,
+            "error": str(exc),
+            "host": None,
+            "power": None,
+            "input": None,
+            "input_name": None,
+            "volume": None,
+            "muted": False,
+            "buttons": [],
+            "all_inputs": [],
+            "config": cfg,
+        }
+
+
+@app.put("/api/yamaha/remote")
+def api_yamaha_remote_put(body: YamahaRemotePutBody):
+    inputs: dict[str, dict] = {}
+    for key, override in body.inputs.items():
+        iid = (key or "").strip()
+        if not iid:
+            continue
+        entry: dict = {}
+        if override.label is not None:
+            text = override.label.strip()
+            if text:
+                entry["label"] = text
+            else:
+                entry["label"] = ""
+        if override.visible is not None:
+            entry["visible"] = bool(override.visible)
+        if override.volume is not None:
+            entry["volume"] = int(override.volume)
+        inputs[iid] = entry
+    try:
+        yamaha_save_remote_config({"inputs": inputs, "order": list(body.order)})
+        return yamaha_remote_layout()
+    except (YamahaError, ValueError) as e:
+        raise _yamaha_http_error(e) from e
+
+
+@app.post("/api/yamaha/remote/select")
+def api_yamaha_remote_select(body: YamahaRemoteSelectBody):
+    try:
+        return yamaha_select_remote_input(body.input, body.volume)
+    except (YamahaError, ValueError) as e:
+        raise _yamaha_http_error(e) from e
+
+
+@app.post("/api/yamaha/activity")
+def api_yamaha_activity(body: YamahaActivityBody):
+    try:
+        return yamaha_apply_activity(body.id)
+    except (YamahaError, ValueError) as e:
+        raise _yamaha_http_error(e) from e
+
+
+@app.post("/api/yamaha/mute")
+def api_yamaha_mute(body: YamahaMuteBody):
+    try:
+        return yamaha_set_mute(body.on)
     except YamahaError as e:
         raise _yamaha_http_error(e) from e
 

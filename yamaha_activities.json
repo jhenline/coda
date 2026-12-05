@@ -1,0 +1,22 @@
+{
+  "activities": [
+    {
+      "id": "bluray",
+      "label": "Blu-ray",
+      "input": "BluRayJVC",
+      "volume": 40,
+      "program": "2ch stereo"
+    },
+    {
+      "id": "xbox",
+      "label": "Xbox",
+      "input": "XBOX ONE",
+      "volume": 38
+    },
+    {
+      "id": "off",
+      "label": "Turn off",
+      "power": false
+    }
+  ]
+}

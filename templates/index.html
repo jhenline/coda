@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=69" />
+  <link rel="stylesheet" href="/static/app.css?v=71" />
 </head>
 <body>
   <div class="page">
@@ -36,6 +36,11 @@
           <span class="options-bars" aria-hidden="true"></span>
         </summary>
         <div class="options-panel">
+          <section class="options-section">
+            <span class="options-section-label">Living room</span>
+            <button type="button" class="btn ghost" id="btn-avr-remote">Living room remote</button>
+            <button type="button" class="btn ghost" id="btn-avr-customize">Customize living room buttons</button>
+          </section>
           <section class="options-section">
             <span class="options-section-label">Library</span>
             <button type="button" class="btn ghost" id="btn-my-ratings">My ratings</button>
@@ -360,6 +365,40 @@
     </form>
   </dialog>
 
+  <dialog id="avr-remote-dialog" class="avr-remote-dialog">
+    <form method="dialog" class="avr-remote-form">
+      <h2>Living room remote</h2>
+      <p class="avr-remote-status" id="avr-remote-status" aria-live="polite">Loading…</p>
+      <div class="avr-remote-activities" id="avr-remote-activities" role="group" aria-label="Choose what to watch or play"></div>
+      <div class="avr-remote-volume receiver-volume" id="avr-remote-volume">
+        <span class="group-volume-label">Volume</span>
+        <button type="button" class="volume-nudge" id="avr-remote-volume-down" aria-label="Quieter" disabled>−</button>
+        <input type="range" id="avr-remote-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Receiver volume" disabled />
+        <button type="button" class="volume-nudge" id="avr-remote-volume-up" aria-label="Louder" disabled>+</button>
+        <span class="device-vol" id="avr-remote-volume-value">0</span>
+      </div>
+      <button type="button" class="btn ghost avr-remote-mute" id="btn-avr-remote-mute" disabled>Mute</button>
+      <button type="button" class="btn ghost" id="btn-avr-remote-retry" hidden>Try again</button>
+      <span class="output-hint" id="avr-remote-hint" hidden></span>
+      <div class="dialog-actions">
+        <button type="submit" class="btn ghost">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="avr-customize-dialog" class="avr-customize-dialog">
+    <form id="avr-customize-form" method="dialog">
+      <h2>Customize living room buttons</h2>
+      <p class="output-hint">Button labels are stored in Coda only. Receiver input names are shown as hints.</p>
+      <div class="avr-customize-list" id="avr-customize-list"></div>
+      <span class="output-hint" id="avr-customize-hint" hidden></span>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="btn-avr-customize-save">Save</button>
+        <button type="button" class="btn ghost" id="btn-avr-customize-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="receiver-dialog" class="receiver-dialog">
     <form method="dialog">
       <h2>Yamaha receiver</h2>
@@ -555,6 +594,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=94"></script>
+  <script src="/static/app.js?v=98"></script>
 </body>
 </html>
