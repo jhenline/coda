@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=78" />
+  <link rel="stylesheet" href="/static/app.css?v=80" />
 </head>
 <body>
   <div class="page">
@@ -368,6 +368,15 @@
     <form method="dialog" class="receiver-controls-form">
       <h2>Receiver Controls</h2>
 
+      <details class="receiver-scenes-accordion" id="rc-section-scenes">
+        <summary class="receiver-scenes-summary">Scenes</summary>
+        <div class="receiver-scenes-body">
+          <div class="avr-remote-activities receiver-scenes-grid" id="rc-scenes-grid" role="group" aria-label="Scenes"></div>
+          <button type="button" class="btn tiny ghost receiver-scene-add" id="rc-scene-add">+ New scene</button>
+          <span class="output-hint" id="rc-scenes-hint" hidden></span>
+        </div>
+      </details>
+
       <section class="receiver-controls-section" id="rc-section-yamaha" data-receiver="yamaha">
         <h3 class="receiver-controls-section-title">Yamaha RX-V673</h3>
         <p class="avr-remote-status" id="rc-yamaha-status" aria-live="polite">Loading…</p>
@@ -584,6 +593,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=123"></script>
+  <script src="/static/app.js?v=128"></script>
 </body>
 </html>

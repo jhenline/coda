@@ -97,6 +97,11 @@
   const rcPioneerOff = $("rc-pioneer-off");
   const rcPioneerVolScaleMin = $("rc-pioneer-vol-scale-min");
   const rcPioneerVolScaleMax = $("rc-pioneer-vol-scale-max");
+  const rcScenesHint = $("rc-scenes-hint");
+  const rcScenesGrid = $("rc-scenes-grid");
+  const rcScenesSection = $("rc-section-scenes");
+  const rcSceneAdd = $("rc-scene-add");
+  let rcSceneBusy = false;
   let rcYamahaVolumeDragging = false;
   let rcYamahaVolumeTimer = null;
   let rcPioneerVolumeDragging = false;
@@ -109,6 +114,8 @@
   const sound7ch = $("btn-sound-7ch");
   const SOUND_2CH = "2ch Stereo";
   const SOUND_7CH = "7ch Stereo";
+  let rcScenes = [];
+  let rcScenesOrder = [];
   const dialog = $("edit-dialog");
   const editForm = $("edit-form");
   const editArtist = $("edit-artist");
@@ -4833,6 +4840,358 @@
   function setRcSectionIsBusy(section, busy) {
     if (section.kind === "yamaha") rcYamahaBusy = busy;
     else rcPioneerBusy = busy;
+    syncRcSceneButtons();
+  }
+
+  function syncRcSceneButtons() {
+    const blocked = rcSceneBusy || rcYamahaBusy || rcPioneerBusy;
+    if (!rcScenesGrid) return;
+    for (const btn of rcScenesGrid.querySelectorAll(".rc-scene-btn, .receiver-scene-edit")) {
+      btn.disabled = blocked;
+    }
+    for (const saveBtn of rcScenesGrid.querySelectorAll('[data-rc-action="save-scene-settings"]')) {
+      saveBtn.disabled = blocked;
+    }
+    if (rcSceneAdd) rcSceneAdd.disabled = blocked;
+  }
+
+  function nextRcSceneId() {
+    const taken = new Set(rcScenes.map((item) => item.id));
+    if (!taken.has("scene")) return "scene";
+    let n = 2;
+    while (taken.has(`scene-${n}`)) n += 1;
+    return `scene-${n}`;
+  }
+
+  function defaultNewRcScene() {
+    const yamahaInput =
+      (rcYamahaAllInputs[0] && rcYamahaAllInputs[0].id) ||
+      (rcScenes[0] && rcScenes[0].yamaha && rcScenes[0].yamaha.input) ||
+      "AV1";
+    const pioneerInput =
+      (rcPioneerAllInputs[0] && rcPioneerAllInputs[0].id) ||
+      (rcScenes[0] && rcScenes[0].pioneer && rcScenes[0].pioneer.input) ||
+      "30";
+    return {
+      id: nextRcSceneId(),
+      label: "New scene",
+      yamaha: { input: String(yamahaInput) },
+      pioneer: { input: String(pioneerInput) },
+      program: SOUND_2CH,
+    };
+  }
+
+  async function createRcScene() {
+    if (rcSceneBusy || rcYamahaBusy || rcPioneerBusy) return;
+    if (rcScenesHint) rcScenesHint.hidden = true;
+    const scene = defaultNewRcScene();
+    rcScenes = [...rcScenes, scene];
+    rcScenesOrder = [...rcScenesOrder, scene.id];
+    const data = await api("/api/receiver/scenes", {
+      method: "PUT",
+      body: JSON.stringify({ scenes: rcScenes, order: rcScenesOrder }),
+    });
+    const newId = scene.id;
+    rcScenes = data.scenes || rcScenes;
+    rcScenesOrder = data.order || rcScenesOrder;
+    renderRcScenes();
+    const cell = rcScenesGrid && rcScenesGrid.querySelector(`[data-scene-id="${newId}"]`);
+    const panel = cell && cell.querySelector(".receiver-source-settings");
+    if (panel) panel.open = true;
+  }
+
+  function buildRcSceneSettingsPanel(scene) {
+    const panel = document.createElement("details");
+    panel.className = "receiver-source-settings";
+    const summary = document.createElement("summary");
+    summary.className = "receiver-source-settings-summary";
+    summary.setAttribute("aria-hidden", "true");
+    panel.append(summary);
+
+    const labelWrap = document.createElement("label");
+    labelWrap.className = "field";
+    const labelTitle = document.createElement("span");
+    labelTitle.textContent = "Button label";
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.name = "scene-label";
+    labelInput.value = scene.label || "";
+    labelInput.autocomplete = "off";
+    labelWrap.append(labelTitle, labelInput);
+    panel.append(labelWrap);
+
+    const yamahaWrap = document.createElement("label");
+    yamahaWrap.className = "field";
+    const yamahaTitle = document.createElement("span");
+    yamahaTitle.textContent = "Yamaha input";
+    const yamahaSelect = document.createElement("select");
+    yamahaSelect.name = "yamaha-input";
+    const yamahaChosen = (scene.yamaha && scene.yamaha.input) || "";
+    if (rcYamahaAllInputs.length) {
+      for (const item of rcYamahaAllInputs) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = (item.receiver_name || item.label || item.id).trim();
+        if (item.id === yamahaChosen) opt.selected = true;
+        yamahaSelect.append(opt);
+      }
+    } else {
+      const opt = document.createElement("option");
+      opt.value = yamahaChosen;
+      opt.textContent = yamahaChosen || "Load receiver status first";
+      yamahaSelect.append(opt);
+      yamahaSelect.disabled = true;
+    }
+    yamahaWrap.append(yamahaTitle, yamahaSelect);
+    panel.append(yamahaWrap);
+
+    const pioneerWrap = document.createElement("label");
+    pioneerWrap.className = "field";
+    const pioneerTitle = document.createElement("span");
+    pioneerTitle.textContent = "Pioneer input";
+    const pioneerSelect = document.createElement("select");
+    pioneerSelect.name = "pioneer-input";
+    const pioneerChosen = (scene.pioneer && scene.pioneer.input) || "";
+    if (rcPioneerAllInputs.length) {
+      for (const item of rcPioneerAllInputs) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = (item.label || item.receiver_name || item.id).trim();
+        if (String(item.id) === String(pioneerChosen)) opt.selected = true;
+        pioneerSelect.append(opt);
+      }
+    } else {
+      const opt = document.createElement("option");
+      opt.value = pioneerChosen;
+      opt.textContent = pioneerChosen || "Load receiver status first";
+      pioneerSelect.append(opt);
+      pioneerSelect.disabled = true;
+    }
+    pioneerWrap.append(pioneerTitle, pioneerSelect);
+    panel.append(pioneerWrap);
+
+    const programFieldset = document.createElement("fieldset");
+    programFieldset.className = "receiver-scene-program";
+    const programLegend = document.createElement("legend");
+    programLegend.textContent = "Sound mode";
+    programFieldset.append(programLegend);
+    const programVal = scene.program === SOUND_7CH ? SOUND_7CH : SOUND_2CH;
+    const programGroup = `scene-program-${scene.id}`;
+    for (const prog of [SOUND_2CH, SOUND_7CH]) {
+      const progLabel = document.createElement("label");
+      progLabel.className = "options-check";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = programGroup;
+      radio.value = prog;
+      if (prog === programVal) radio.checked = true;
+      progLabel.append(radio, document.createTextNode(prog === SOUND_2CH ? "2 Channel Stereo" : "7 Channel Stereo"));
+      programFieldset.append(progLabel);
+    }
+    panel.append(programFieldset);
+
+    const inputsReady = rcYamahaAllInputs.length > 0 && rcPioneerAllInputs.length > 0;
+    if (!inputsReady) {
+      const hint = document.createElement("p");
+      hint.className = "output-hint";
+      hint.textContent = "Open Receiver Controls when receivers are reachable to pick inputs.";
+      panel.append(hint);
+    }
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn tiny primary";
+    saveBtn.dataset.rcAction = "save-scene-settings";
+    saveBtn.textContent = "Save";
+    saveBtn.disabled = !inputsReady;
+    panel.append(saveBtn);
+    return panel;
+  }
+
+  function readRcSceneCellOverrides(cell) {
+    const id = cell.dataset.sceneId;
+    const base = rcScenes.find((item) => item.id === id);
+    if (!id || !base) return null;
+    const labelEl = cell.querySelector('[name="scene-label"]');
+    const yamahaEl = cell.querySelector('[name="yamaha-input"]');
+    const pioneerEl = cell.querySelector('[name="pioneer-input"]');
+    const programEl = cell.querySelector(`[name="scene-program-${id}"]:checked`);
+    const label = labelEl ? labelEl.value.trim() : base.label;
+    if (!label) return null;
+    const yamahaInput = yamahaEl ? yamahaEl.value.trim() : (base.yamaha && base.yamaha.input) || "";
+    const pioneerInput = pioneerEl ? pioneerEl.value.trim() : (base.pioneer && base.pioneer.input) || "";
+    if (!yamahaInput || !pioneerInput) return null;
+    const program =
+      programEl && (programEl.value === SOUND_2CH || programEl.value === SOUND_7CH)
+        ? programEl.value
+        : base.program || SOUND_2CH;
+    return {
+      id,
+      label,
+      yamaha: { input: yamahaInput },
+      pioneer: { input: pioneerInput },
+      program,
+    };
+  }
+
+  async function saveRcSceneSettings(cell) {
+    const entry = readRcSceneCellOverrides(cell);
+    if (!entry) {
+      showRcScenesHint("Complete all scene fields before saving", true);
+      return;
+    }
+    rcScenes = rcScenes.map((item) => (item.id === entry.id ? entry : item));
+    if (rcScenesHint) rcScenesHint.hidden = true;
+    const data = await api("/api/receiver/scenes", {
+      method: "PUT",
+      body: JSON.stringify({ scenes: rcScenes, order: rcScenesOrder }),
+    });
+    rcScenes = data.scenes || rcScenes;
+    rcScenesOrder = data.order || rcScenesOrder;
+    const panel = cell.querySelector(".receiver-source-settings");
+    if (panel) panel.open = false;
+    renderRcScenes();
+  }
+
+  async function loadRcScenes() {
+    const data = await api("/api/receiver/scenes");
+    rcScenes = data.scenes || [];
+    rcScenesOrder = data.order && data.order.length ? data.order : rcScenes.map((s) => s.id);
+  }
+
+  function renderRcScenes() {
+    if (!rcScenesGrid) return;
+    const blocked = rcSceneBusy || rcYamahaBusy || rcPioneerBusy;
+    rcScenesGrid.replaceChildren();
+    const order = rcScenesOrder.length ? rcScenesOrder : rcScenes.map((s) => s.id);
+    const byId = Object.fromEntries(rcScenes.map((s) => [s.id, s]));
+    for (const sid of order) {
+      const scene = byId[sid];
+      if (!scene) continue;
+      const cell = document.createElement("div");
+      cell.className = "receiver-scene-cell receiver-source-cell";
+      cell.dataset.sceneId = scene.id;
+      const head = document.createElement("div");
+      head.className = "receiver-source-cell-head";
+      const wrap = document.createElement("div");
+      wrap.className = "receiver-source-btn-wrap";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn activity-btn rc-scene-btn receiver-source-main-btn";
+      btn.dataset.sceneId = scene.id;
+      btn.disabled = blocked;
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "receiver-source-label";
+      labelSpan.textContent = scene.label;
+      btn.append(labelSpan);
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn tiny ghost receiver-source-edit receiver-scene-edit";
+      editBtn.setAttribute("aria-label", `Edit ${scene.label} scene`);
+      editBtn.textContent = "✎";
+      editBtn.disabled = blocked;
+      wrap.append(btn, editBtn);
+      head.append(wrap);
+      cell.append(head, buildRcSceneSettingsPanel(scene));
+      rcScenesGrid.appendChild(cell);
+    }
+  }
+
+  function resolveYamahaInputIdByReceiverName(name) {
+    const target = (name || "").trim();
+    if (!target) return null;
+    const hit = rcYamahaAllInputs.find(
+      (item) => (item.receiver_name || "").trim() === target,
+    );
+    return hit && hit.id ? String(hit.id) : null;
+  }
+
+  function showRcScenesHint(message, isError) {
+    if (!rcScenesHint) return;
+    rcScenesHint.hidden = false;
+    rcScenesHint.textContent = message;
+    rcScenesHint.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function resolveYamahaSceneInputId(yamahaCfg) {
+    if (!yamahaCfg) return null;
+    if (yamahaCfg.input) return String(yamahaCfg.input);
+    if (yamahaCfg.inputId) return String(yamahaCfg.inputId);
+    if (yamahaCfg.receiverName) {
+      return resolveYamahaInputIdByReceiverName(yamahaCfg.receiverName);
+    }
+    return null;
+  }
+
+  async function runRcScene(sceneId) {
+    if (rcSceneBusy || rcYamahaBusy || rcPioneerBusy) return;
+    const scene = rcScenes.find((item) => item.id === sceneId);
+    if (!scene) return;
+    const yamahaInputId = resolveYamahaSceneInputId(scene.yamaha);
+    if (!yamahaInputId) {
+      showRcScenesHint("Yamaha input not configured for scene", true);
+      return;
+    }
+    const pioneerInput = scene.pioneer && scene.pioneer.input;
+    if (!pioneerInput) {
+      showRcScenesHint("Pioneer input not configured for scene", true);
+      return;
+    }
+    rcSceneBusy = true;
+    syncRcSceneButtons();
+    if (rcScenesHint) {
+      rcScenesHint.hidden = true;
+      rcScenesHint.textContent = "";
+      rcScenesHint.classList.remove("is-error");
+    }
+    if (RC_YAMAHA.hintEl) RC_YAMAHA.hintEl.hidden = true;
+    if (RC_PIONEER.hintEl) RC_PIONEER.hintEl.hidden = true;
+    setRcSectionIsBusy(RC_YAMAHA, true);
+    setRcSectionIsBusy(RC_PIONEER, true);
+    setRcSectionBusy(RC_YAMAHA, true);
+    setRcSectionBusy(RC_PIONEER, true);
+    const errors = [];
+    let yamahaSelectOk = false;
+    try {
+      const [yamahaResult, pioneerResult] = await Promise.allSettled([
+        api(RC_YAMAHA.selectPath, {
+          method: "POST",
+          body: JSON.stringify({ input: yamahaInputId }),
+        }),
+        api(RC_PIONEER.selectPath, {
+          method: "POST",
+          body: JSON.stringify({ input: pioneerInput }),
+        }),
+      ]);
+      if (yamahaResult.status === "fulfilled") {
+        yamahaSelectOk = true;
+      } else {
+        errors.push(yamahaResult.reason?.message || "Yamaha scene step failed");
+      }
+      if (pioneerResult.status === "rejected") {
+        errors.push(pioneerResult.reason?.message || "Pioneer scene step failed");
+      }
+      const program = scene.program;
+      if (yamahaSelectOk && program) {
+        try {
+          await api("/api/yamaha/program", {
+            method: "POST",
+            body: JSON.stringify({ program }),
+          });
+        } catch (err) {
+          errors.push(err.message || "Yamaha sound program failed");
+        }
+      }
+      if (errors.length) showRcScenesHint(errors.join(" · "), true);
+    } finally {
+      setRcSectionIsBusy(RC_YAMAHA, false);
+      setRcSectionIsBusy(RC_PIONEER, false);
+      setRcSectionBusy(RC_YAMAHA, false);
+      setRcSectionBusy(RC_PIONEER, false);
+      rcSceneBusy = false;
+      syncRcSceneButtons();
+      await Promise.all([loadRcYamaha().catch(() => {}), loadRcPioneer().catch(() => {})]);
+    }
   }
 
   async function runRcRemoteSelect(section, inputId) {
@@ -5137,10 +5496,16 @@
   }
 
   function openReceiverControlsDialog() {
+    renderRcScenes();
     if (receiverControlsDialog && receiverControlsDialog.showModal) {
       receiverControlsDialog.showModal();
     }
-    Promise.all([loadRcYamaha(), loadRcPioneer()]).catch(() => {});
+    Promise.all([loadRcScenes(), loadRcYamaha(), loadRcPioneer()])
+      .then(() => renderRcScenes())
+      .catch((err) => {
+        renderRcScenes();
+        if (err && err.message) showRcScenesHint(err.message, true);
+      });
   }
 
   const themeButton = $("btn-theme");
@@ -5198,6 +5563,39 @@
     btnReceiverControls.addEventListener("click", () => {
       closeOptionsMenu();
       openReceiverControlsDialog();
+    });
+  }
+
+  if (rcSceneAdd) {
+    rcSceneAdd.addEventListener("click", () => {
+      createRcScene().catch((err) => showRcScenesHint(err.message, true));
+    });
+  }
+
+  if (rcScenesSection) {
+    rcScenesSection.addEventListener("click", (e) => {
+      const saveBtn = e.target.closest('[data-rc-action="save-scene-settings"]');
+      if (saveBtn) {
+        const cell = saveBtn.closest(".receiver-scene-cell");
+        if (cell) {
+          saveRcSceneSettings(cell).catch((err) => showRcScenesHint(err.message, true));
+        }
+        return;
+      }
+      const editBtn = e.target.closest(".receiver-scene-edit");
+      if (editBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const cell = editBtn.closest(".receiver-scene-cell");
+        const panel = cell && cell.querySelector(".receiver-source-settings");
+        if (panel) panel.open = true;
+        return;
+      }
+      const btn = e.target.closest(".rc-scene-btn");
+      if (!btn || btn.disabled) return;
+      const sceneId = btn.dataset.sceneId;
+      if (!sceneId) return;
+      runRcScene(sceneId).catch((err) => showRcScenesHint(err.message, true));
     });
   }
 

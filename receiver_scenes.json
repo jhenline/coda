@@ -1,0 +1,54 @@
+{
+  "scenes": [
+    {
+      "id": "up2stream",
+      "label": "Up2Stream",
+      "yamaha": {
+        "input": "AV1"
+      },
+      "pioneer": {
+        "input": "30"
+      },
+      "program": "2ch Stereo"
+    },
+    {
+      "id": "tape",
+      "label": "Tape",
+      "yamaha": {
+        "input": "AUDIO2"
+      },
+      "pioneer": {
+        "input": "03"
+      },
+      "program": "2ch Stereo"
+    },
+    {
+      "id": "scene",
+      "label": "Minidisc",
+      "yamaha": {
+        "input": "AV4"
+      },
+      "pioneer": {
+        "input": "04"
+      },
+      "program": "2ch Stereo"
+    },
+    {
+      "id": "scene-2",
+      "label": "CD Tascam 1",
+      "yamaha": {
+        "input": "AV2"
+      },
+      "pioneer": {
+        "input": "16"
+      },
+      "program": "7ch Stereo"
+    }
+  ],
+  "order": [
+    "up2stream",
+    "tape",
+    "scene",
+    "scene-2"
+  ]
+}

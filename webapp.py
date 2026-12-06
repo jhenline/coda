@@ -169,6 +169,10 @@ from pioneer import save_remote_config as pioneer_save_remote_config
 from pioneer import remote_layout as pioneer_remote_layout
 from pioneer import select_remote_input as pioneer_select_remote_input
 from pioneer import remote_layout_from_config as pioneer_remote_layout_from_config
+from receiver_scenes import save_scenes as receiver_save_scenes
+from receiver_scenes import scenes_api_payload as receiver_scenes_api_payload
+from receiver_scenes import normalize_scene_id as receiver_normalize_scene_id
+from receiver_scenes import MAX_SCENES as RECEIVER_MAX_SCENES
 from year_lookup import MusicBrainzClient, lookup_year
 from youtube import YouTubeError
 from youtube import begin_speaker_stream as youtube_begin_stream
@@ -393,6 +397,27 @@ class YamahaRemotePutBody(BaseModel):
 class YamahaRemoteSelectBody(BaseModel):
     input: str = Field(min_length=1, max_length=32)
     volume: int | None = Field(default=None, ge=0, le=100)
+
+
+class ReceiverSceneYamahaBody(BaseModel):
+    input: str = Field(min_length=1, max_length=32)
+
+
+class ReceiverScenePioneerBody(BaseModel):
+    input: str = Field(min_length=1, max_length=8)
+
+
+class ReceiverSceneEntryBody(BaseModel):
+    id: str = Field(min_length=1, max_length=32)
+    label: str = Field(min_length=1, max_length=40)
+    yamaha: ReceiverSceneYamahaBody
+    pioneer: ReceiverScenePioneerBody
+    program: str = Field(min_length=1, max_length=32)
+
+
+class ReceiverScenesPutBody(BaseModel):
+    scenes: list[ReceiverSceneEntryBody] = Field(min_length=1)
+    order: list[str] = Field(default_factory=list)
 
 
 class RadioFavoriteBody(BaseModel):
@@ -2565,6 +2590,39 @@ def api_yamaha_remote_select(body: YamahaRemoteSelectBody):
         return yamaha_select_remote_input(body.input, body.volume)
     except (YamahaError, ValueError) as e:
         raise _yamaha_http_error(e) from e
+
+
+@app.get("/api/receiver/scenes")
+def api_receiver_scenes_get():
+    try:
+        return receiver_scenes_api_payload()
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@app.put("/api/receiver/scenes")
+def api_receiver_scenes_put(body: ReceiverScenesPutBody):
+    if len(body.scenes) > RECEIVER_MAX_SCENES:
+        raise HTTPException(status_code=400, detail=f"At most {RECEIVER_MAX_SCENES} scenes allowed")
+    scenes_in = [s.model_dump() for s in body.scenes]
+    seen: set[str] = set()
+    for item in scenes_in:
+        sid = receiver_normalize_scene_id(str(item.get("id") or ""))
+        if not sid:
+            raise HTTPException(
+                status_code=400,
+                detail="Each scene needs a lowercase id (letters, digits, _, -)",
+            )
+        if sid in seen:
+            raise HTTPException(status_code=400, detail=f"Duplicate scene id: {sid}")
+        seen.add(sid)
+        item["id"] = sid
+    order = [str(x).strip() for x in body.order if str(x).strip()]
+    try:
+        receiver_save_scenes({"scenes": scenes_in, "order": order})
+        return receiver_scenes_api_payload()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @app.post("/api/yamaha/activity")
