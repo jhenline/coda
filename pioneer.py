@@ -36,6 +36,7 @@ _STATUS_POLL: tuple[str, ...] = ("?P\r", "?F\r", "?V\r")
 PIONEER_INPUTS: tuple[tuple[str, str], ...] = (
     ("01", "CD Changer"),
     ("16", "Tascam 1"),
+    ("30", "Up2Stream"),
     ("04", "Minidisc"),
     ("03", "Zone 2 In"),
 )
@@ -202,6 +203,18 @@ def status(*, wake: bool = True) -> dict:
     return _status_from_data(data)
 
 
+def _ensure_main_zone_on(*, wake: bool = False) -> None:
+    """Raise if the main zone is in standby/off (used before input/volume commands)."""
+    data = _exchange(["?P\r"], wake=wake)
+    if _pwr_on(data):
+        return
+    if _pwr_off(data):
+        raise PioneerError("Pioneer receiver must be on — use Power first")
+    if _vol_raw(data) is not None:
+        return
+    raise PioneerError("Pioneer receiver must be on — use Power first")
+
+
 def set_power(on: bool) -> dict:
     with _lock:
         if on:
@@ -209,7 +222,7 @@ def set_power(on: bool) -> dict:
             time.sleep(PO_GAP)
             data = _exchange(["PO\r", *_STATUS_POLL], wake=False)
         else:
-            data = _exchange(["PF\r"], wake=True)
+            data = _exchange(["PF\r"], wake=False)
             time.sleep(0.2)
     base = {
         "host": HOST,
@@ -242,7 +255,8 @@ def set_input(input_id: str) -> dict:
     if code not in _INPUT_LABELS:
         raise PioneerError(f"Unknown Pioneer input code {code}")
     with _lock:
-        data = _exchange([f"{code}FN\r", *_STATUS_POLL])
+        _ensure_main_zone_on(wake=False)
+        data = _exchange([f"{code}FN\r", *_STATUS_POLL], wake=False)
     st = _status_from_data(data)
     got = _input_code(data)
     if got is None or got.zfill(2) != code.zfill(2):
@@ -254,7 +268,8 @@ def set_volume(volume: int) -> dict:
     pct = max(0, min(100, int(volume)))
     raw = pct_to_raw(pct)
     with _lock:
-        data = _exchange([f"{raw:03d}VL\r", "?V\r"])
+        _ensure_main_zone_on(wake=False)
+        data = _exchange([f"{raw:03d}VL\r", "?V\r"], wake=False)
     st = _status_from_data(data)
     if _pwr_off(data):
         raise PioneerError("Pioneer receiver must be on to set volume")
@@ -274,7 +289,8 @@ def nudge_volume(delta: int) -> dict:
     commands = [cmd] * abs(steps)
     commands.append("?V\r")
     with _lock:
-        data = _exchange(commands)
+        _ensure_main_zone_on(wake=False)
+        data = _exchange(commands, wake=False)
     st = _status_from_data(data)
     if st.get("volume") is None:
         raise PioneerError("Pioneer receiver did not report volume")

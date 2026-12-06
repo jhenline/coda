@@ -94,9 +94,6 @@
   const pioneerVolumeValue = $("pioneer-volume-value");
   let pioneerVolumeDragging = false;
   let pioneerVolumeTimer = null;
-  let pioneerPollTimer = null;
-  let pioneerPollInFlight = false;
-  const PIONEER_POLL_MS = 6000;
   const avrRemoteDialog = $("avr-remote-dialog");
   const avrRemoteStatus = $("avr-remote-status");
   const avrRemoteActivities = $("avr-remote-activities");
@@ -4853,43 +4850,9 @@
     }
   }
 
-  function stopPioneerPoll() {
-    if (pioneerPollTimer) {
-      clearInterval(pioneerPollTimer);
-      pioneerPollTimer = null;
-    }
-  }
-
-  function startPioneerPoll() {
-    stopPioneerPoll();
-    if (!pioneerDialog) return;
-    pioneerPollTimer = setInterval(pollPioneerStatus, PIONEER_POLL_MS);
-  }
-
-  async function pollPioneerStatus() {
-    if (!pioneerDialog || !pioneerDialog.open) {
-      stopPioneerPoll();
-      return;
-    }
-    if (pioneerPollInFlight || pioneerVolumeDragging) return;
-    pioneerPollInFlight = true;
-    try {
-      const data = await api("/api/pioneer");
-      if (pioneerDialog && pioneerDialog.open && !pioneerVolumeDragging) {
-        renderPioneer(data);
-      }
-    } catch (err) {
-      if (pioneerStatus && pioneerDialog && pioneerDialog.open) {
-        pioneerStatus.textContent = err.message || "Receiver not reachable";
-      }
-    } finally {
-      pioneerPollInFlight = false;
-    }
-  }
-
   function openPioneerDialog() {
     if (pioneerDialog && pioneerDialog.showModal) pioneerDialog.showModal();
-    loadPioneer().finally(() => startPioneerPoll());
+    loadPioneer();
   }
 
   async function loadPioneer() {
@@ -5341,10 +5304,6 @@
       closeOptionsMenu();
       openAvrRemoteDialog();
     });
-  }
-
-  if (pioneerDialog) {
-    pioneerDialog.addEventListener("close", stopPioneerPoll);
   }
 
   const btnPioneerReceiver = $("btn-pioneer-receiver");
