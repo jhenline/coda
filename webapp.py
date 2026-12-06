@@ -157,6 +157,13 @@ from yamaha import save_remote_config as yamaha_save_remote_config
 from yamaha import select_remote_input as yamaha_select_remote_input
 from yamaha import set_mute as yamaha_set_mute
 from yamaha import status as yamaha_status
+from pioneer import HOST as PIONEER_HOST
+from pioneer import PioneerError
+from pioneer import set_power as pioneer_set_power
+from pioneer import set_volume as pioneer_set_volume
+from pioneer import status as pioneer_status
+from pioneer import nudge_volume as pioneer_nudge_volume
+from pioneer import set_input as pioneer_set_input
 from year_lookup import MusicBrainzClient, lookup_year
 from youtube import YouTubeError
 from youtube import begin_speaker_stream as youtube_begin_stream
@@ -349,6 +356,14 @@ class YamahaProgramBody(BaseModel):
 
 class YamahaVolumeBody(BaseModel):
     volume: int = Field(ge=0, le=100)
+
+
+class PioneerInputBody(BaseModel):
+    input: str = Field(min_length=1, max_length=4)
+
+
+class PioneerNudgeBody(BaseModel):
+    delta: int = Field(ge=-15, le=15)
 
 
 class YamahaMuteBody(BaseModel):
@@ -2593,6 +2608,63 @@ def api_yamaha_volume(body: YamahaVolumeBody):
         return yamaha_set_volume(body.volume)
     except (YamahaError, ValueError) as e:
         raise _yamaha_http_error(e) from e
+
+
+def _pioneer_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, PioneerError):
+        return HTTPException(502, str(exc))
+    if isinstance(exc, ValueError):
+        return HTTPException(400, str(exc))
+    return HTTPException(502, str(exc))
+
+
+@app.get("/api/pioneer")
+def api_pioneer():
+    try:
+        return pioneer_status()
+    except PioneerError as exc:
+        return {
+            "host": PIONEER_HOST,
+            "reachable": False,
+            "error": str(exc),
+            "power": None,
+            "volume": None,
+            "input": None,
+            "input_label": None,
+            "inputs": [],
+        }
+
+
+@app.post("/api/pioneer/power")
+def api_pioneer_power(body: YamahaPowerBody):
+    try:
+        return pioneer_set_power(body.on)
+    except PioneerError as exc:
+        raise _pioneer_http_error(exc) from exc
+
+
+@app.post("/api/pioneer/volume")
+def api_pioneer_volume(body: YamahaVolumeBody):
+    try:
+        return pioneer_set_volume(body.volume)
+    except (PioneerError, ValueError) as exc:
+        raise _pioneer_http_error(exc) from exc
+
+
+@app.post("/api/pioneer/nudge")
+def api_pioneer_nudge(body: PioneerNudgeBody):
+    try:
+        return pioneer_nudge_volume(body.delta)
+    except PioneerError as exc:
+        raise _pioneer_http_error(exc) from exc
+
+
+@app.post("/api/pioneer/input")
+def api_pioneer_input(body: PioneerInputBody):
+    try:
+        return pioneer_set_input(body.input)
+    except PioneerError as exc:
+        raise _pioneer_http_error(exc) from exc
 
 
 def _play_url_on_selected(

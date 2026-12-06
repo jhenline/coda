@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=71" />
+  <link rel="stylesheet" href="/static/app.css?v=75" />
 </head>
 <body>
   <div class="page">
@@ -39,6 +39,7 @@
           <section class="options-section">
             <span class="options-section-label">Living room</span>
             <button type="button" class="btn ghost" id="btn-avr-remote">Living room remote</button>
+            <button type="button" class="btn ghost" id="btn-pioneer-receiver">Pioneer receiver</button>
             <button type="button" class="btn ghost" id="btn-avr-customize">Customize living room buttons</button>
           </section>
           <section class="options-section">
@@ -427,6 +428,33 @@
     </form>
   </dialog>
 
+  <dialog id="pioneer-dialog" class="receiver-dialog pioneer-dialog">
+    <form method="dialog">
+      <h2>Pioneer receiver</h2>
+      <p class="pioneer-status" id="pioneer-status" aria-live="polite"></p>
+      <button type="button" class="btn ghost" id="btn-pioneer-power" disabled title="Turn the Pioneer on or off">Power</button>
+      <div class="receiver-volume pioneer-volume-block" id="pioneer-volume">
+        <span class="group-volume-label">Volume</span>
+        <button type="button" class="volume-nudge" id="pioneer-volume-down" aria-label="Quieter" disabled>−</button>
+        <input type="range" id="pioneer-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Receiver volume" disabled />
+        <button type="button" class="volume-nudge" id="pioneer-volume-up" aria-label="Louder" disabled>+</button>
+        <span class="device-vol" id="pioneer-volume-value" title="0–100 slider; dB ≈ receiver raw − 81">0</span>
+        <div class="pioneer-vol-scale" aria-hidden="true">
+          <span id="pioneer-vol-scale-min">0 · −80.0 dB</span>
+          <span id="pioneer-vol-scale-max">100 · 0.0 dB</span>
+        </div>
+      </div>
+      <div class="pioneer-inputs-wrap">
+        <span class="group-volume-label">Input</span>
+        <div class="pioneer-inputs" id="pioneer-inputs" role="group" aria-label="Pioneer input"></div>
+      </div>
+      <span class="output-hint" id="pioneer-hint" hidden></span>
+      <div class="dialog-actions">
+        <button type="submit" class="btn ghost">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="play-where-dialog" class="play-where-dialog">
     <form id="play-where-form" autocomplete="off">
       <h2>Where should this play?</h2>
@@ -594,6 +622,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=106"></script>
+  <script src="/static/app.js?v=117"></script>
 </body>
 </html>

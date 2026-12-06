@@ -83,6 +83,20 @@
   const browserVolumeUp = $("browser-volume-up");
   let receiverVolumeDragging = false;
   let receiverVolumeTimer = null;
+  const pioneerDialog = $("pioneer-dialog");
+  const pioneerStatus = $("pioneer-status");
+  const pioneerPower = $("btn-pioneer-power");
+  const pioneerHint = $("pioneer-hint");
+  const pioneerInputs = $("pioneer-inputs");
+  const pioneerVolumeSlider = $("pioneer-volume-slider");
+  const pioneerVolumeDown = $("pioneer-volume-down");
+  const pioneerVolumeUp = $("pioneer-volume-up");
+  const pioneerVolumeValue = $("pioneer-volume-value");
+  let pioneerVolumeDragging = false;
+  let pioneerVolumeTimer = null;
+  let pioneerPollTimer = null;
+  let pioneerPollInFlight = false;
+  const PIONEER_POLL_MS = 6000;
   const avrRemoteDialog = $("avr-remote-dialog");
   const avrRemoteStatus = $("avr-remote-status");
   const avrRemoteActivities = $("avr-remote-activities");
@@ -4648,6 +4662,254 @@
     loadReceiver();
   }
 
+  function renderPioneerStatus(data) {
+    if (!pioneerStatus) return;
+    if (!data.reachable) {
+      pioneerStatus.textContent = data.error || "Receiver not reachable";
+      return;
+    }
+    const power = (data.power || "").toLowerCase();
+    if (power === "on") {
+      const parts = ["On"];
+      if (data.input_label) parts.push(data.input_label);
+      if (Number.isFinite(Number(data.volume))) parts.push(`Volume ${Math.round(Number(data.volume))}`);
+      pioneerStatus.textContent = parts.join(" · ");
+      return;
+    }
+    if (Number.isFinite(Number(data.volume))) {
+      pioneerStatus.textContent = `On · Volume ${Math.round(Number(data.volume))}`;
+      return;
+    }
+    pioneerStatus.textContent =
+      power === "standby" ? "Standby" : "Off or unknown — use Power to turn on";
+  }
+
+  function renderPioneerPower(data) {
+    if (!pioneerPower) return;
+    const on = (data.power || "").toLowerCase() === "on";
+    pioneerPower.disabled = !data.reachable;
+    pioneerPower.dataset.power = on ? "on" : "off";
+    pioneerPower.textContent = on ? "Turn off" : "Turn on";
+  }
+
+  function formatPioneerDb(db) {
+    if (!Number.isFinite(db)) return null;
+    const rounded = Math.round(db * 10) / 10;
+    const text = rounded > 0 ? `+${rounded.toFixed(1)}` : rounded.toFixed(1);
+    return `${text} dB`;
+  }
+
+  function pioneerDbFromPct(pct) {
+    const p = Math.max(0, Math.min(100, pct));
+    const raw = 1 + Math.round((p / 100) * 80);
+    return raw - 81;
+  }
+
+  function formatPioneerVolumeLabel(pct, dbFromReceiver) {
+    const pctRound = Math.round(pct);
+    const db = Number.isFinite(dbFromReceiver) ? dbFromReceiver : pioneerDbFromPct(pct);
+    const dbText = formatPioneerDb(db);
+    return dbText ? `${pctRound} · ${dbText}` : String(pctRound);
+  }
+
+  function renderPioneerVolume(data) {
+    const on = (data.power || "").toLowerCase() === "on";
+    const vol = Number(data.volume);
+    const volDb = Number(data.volume_db);
+    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
+    if (pioneerVolumeSlider) {
+      if (Number.isFinite(vol) && !pioneerVolumeDragging) {
+        pioneerVolumeSlider.value = String(Math.round(vol));
+        if (pioneerVolumeValue) {
+          pioneerVolumeValue.textContent = formatPioneerVolumeLabel(vol, volDb);
+        }
+      }
+      pioneerVolumeSlider.disabled = !ready;
+    }
+    const scaleMin = $("pioneer-vol-scale-min");
+    const scaleMax = $("pioneer-vol-scale-max");
+    if (scaleMin) {
+      scaleMin.textContent = `0 · ${formatPioneerDb(pioneerDbFromPct(0))}`;
+    }
+    if (scaleMax) {
+      scaleMax.textContent = `100 · ${formatPioneerDb(pioneerDbFromPct(100))}`;
+    }
+    if (pioneerVolumeDown) pioneerVolumeDown.disabled = !ready;
+    if (pioneerVolumeUp) pioneerVolumeUp.disabled = !ready;
+    renderPioneerInputs(data);
+  }
+
+  function renderPioneerInputs(data) {
+    if (!pioneerInputs) return;
+    const on = (data.power || "").toLowerCase() === "on";
+    const enabled = Boolean(data.reachable) && on;
+    const current = data.input || "";
+    const items = Array.isArray(data.inputs) ? data.inputs : [];
+    pioneerInputs.replaceChildren();
+    for (const item of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn tiny";
+      btn.textContent = item.label || item.id;
+      btn.dataset.inputId = item.id;
+      btn.disabled = !enabled;
+      if (item.id === current || String(item.id).padStart(2, "0") === String(current).padStart(2, "0")) {
+        btn.classList.add("is-active");
+      }
+      btn.addEventListener("click", () => selectPioneerInput(item.id));
+      pioneerInputs.appendChild(btn);
+    }
+  }
+
+  async function selectPioneerInput(inputId) {
+    if (!inputId || !pioneerInputs) return;
+    pioneerInputs.querySelectorAll("button").forEach((btn) => {
+      btn.disabled = true;
+    });
+    if (pioneerHint) pioneerHint.hidden = true;
+    try {
+      renderPioneer(
+        await api("/api/pioneer/input", {
+          method: "POST",
+          body: JSON.stringify({ input: inputId }),
+        }),
+      );
+    } catch (err) {
+      if (pioneerHint) {
+        pioneerHint.hidden = false;
+        pioneerHint.classList.add("is-error");
+        pioneerHint.textContent = err.message;
+      }
+      loadPioneer();
+    }
+  }
+
+  function renderPioneer(data) {
+    renderPioneerStatus(data);
+    renderPioneerPower(data);
+    renderPioneerVolume(data);
+    if (pioneerHint) {
+      pioneerHint.hidden = true;
+      pioneerHint.textContent = "";
+      pioneerHint.classList.remove("is-error");
+    }
+  }
+
+  function pioneerVolumeLabelFromSlider() {
+    if (!pioneerVolumeSlider) return;
+    const vol = Number(pioneerVolumeSlider.value);
+    if (pioneerVolumeValue) {
+      pioneerVolumeValue.textContent = formatPioneerVolumeLabel(vol, NaN);
+    }
+  }
+
+  function commitPioneerVolume() {
+    if (!pioneerVolumeSlider || pioneerVolumeSlider.disabled) return;
+    const volume = Math.round(Number(pioneerVolumeSlider.value));
+    clearTimeout(pioneerVolumeTimer);
+    api("/api/pioneer/volume", {
+      method: "POST",
+      body: JSON.stringify({ volume }),
+    })
+      .then(renderPioneer)
+      .catch((err) => {
+        if (!pioneerHint) return;
+        pioneerHint.hidden = false;
+        pioneerHint.classList.add("is-error");
+        pioneerHint.textContent = err.message;
+      });
+  }
+
+  async function nudgePioneerVolume(delta) {
+    if (!pioneerVolumeSlider || pioneerVolumeSlider.disabled) return;
+    clearTimeout(pioneerVolumeTimer);
+    if (pioneerHint) pioneerHint.hidden = true;
+    try {
+      renderPioneer(
+        await api("/api/pioneer/nudge", {
+          method: "POST",
+          body: JSON.stringify({ delta }),
+        }),
+      );
+    } catch (err) {
+      if (err.status === 404 && pioneerVolumeSlider) {
+        const next = Math.max(
+          0,
+          Math.min(100, Math.round(Number(pioneerVolumeSlider.value) + delta)),
+        );
+        pioneerVolumeSlider.value = String(next);
+        pioneerVolumeLabelFromSlider();
+        commitPioneerVolume();
+        return;
+      }
+      if (pioneerHint) {
+        pioneerHint.hidden = false;
+        pioneerHint.classList.add("is-error");
+        pioneerHint.textContent =
+          err.status === 404
+            ? "Pioneer volume API missing — restart winnowtunes, then hard-refresh this page."
+            : err.message;
+      }
+    }
+  }
+
+  function stopPioneerPoll() {
+    if (pioneerPollTimer) {
+      clearInterval(pioneerPollTimer);
+      pioneerPollTimer = null;
+    }
+  }
+
+  function startPioneerPoll() {
+    stopPioneerPoll();
+    if (!pioneerDialog) return;
+    pioneerPollTimer = setInterval(pollPioneerStatus, PIONEER_POLL_MS);
+  }
+
+  async function pollPioneerStatus() {
+    if (!pioneerDialog || !pioneerDialog.open) {
+      stopPioneerPoll();
+      return;
+    }
+    if (pioneerPollInFlight || pioneerVolumeDragging) return;
+    pioneerPollInFlight = true;
+    try {
+      const data = await api("/api/pioneer");
+      if (pioneerDialog && pioneerDialog.open && !pioneerVolumeDragging) {
+        renderPioneer(data);
+      }
+    } catch (err) {
+      if (pioneerStatus && pioneerDialog && pioneerDialog.open) {
+        pioneerStatus.textContent = err.message || "Receiver not reachable";
+      }
+    } finally {
+      pioneerPollInFlight = false;
+    }
+  }
+
+  function openPioneerDialog() {
+    if (pioneerDialog && pioneerDialog.showModal) pioneerDialog.showModal();
+    loadPioneer().finally(() => startPioneerPoll());
+  }
+
+  async function loadPioneer() {
+    if (pioneerStatus) pioneerStatus.textContent = "Loading…";
+    if (pioneerPower) pioneerPower.disabled = true;
+    if (pioneerInputs) pioneerInputs.replaceChildren();
+    renderPioneerVolume({ reachable: false, power: "standby", inputs: [] });
+    try {
+      const data = await api("/api/pioneer");
+      renderPioneer(data);
+    } catch (err) {
+      renderPioneer({ reachable: false, power: "standby" });
+      if (pioneerHint) {
+        pioneerHint.hidden = false;
+        pioneerHint.classList.add("is-error");
+        pioneerHint.textContent = err.message;
+      }
+    }
+  }
+
   function setAvrRemoteBusy(busy) {
     avrRemoteBusy = busy;
     const buttons = avrRemoteActivities
@@ -5081,6 +5343,18 @@
     });
   }
 
+  if (pioneerDialog) {
+    pioneerDialog.addEventListener("close", stopPioneerPoll);
+  }
+
+  const btnPioneerReceiver = $("btn-pioneer-receiver");
+  if (btnPioneerReceiver) {
+    btnPioneerReceiver.addEventListener("click", () => {
+      closeOptionsMenu();
+      openPioneerDialog();
+    });
+  }
+
   const btnAvrCustomize = $("btn-avr-customize");
   if (btnAvrCustomize) {
     btnAvrCustomize.addEventListener("click", () => {
@@ -5191,6 +5465,43 @@
       receiverPower.disabled = false;
     }
   });
+
+  if (pioneerPower) {
+    pioneerPower.addEventListener("click", async () => {
+      const turnOn = pioneerPower.dataset.power !== "on";
+      pioneerPower.disabled = true;
+      if (pioneerHint) pioneerHint.hidden = true;
+      try {
+        renderPioneer(await api("/api/pioneer/power", {
+          method: "POST",
+          body: JSON.stringify({ on: turnOn }),
+        }));
+      } catch (err) {
+        if (pioneerHint) {
+          pioneerHint.hidden = false;
+          pioneerHint.classList.add("is-error");
+          pioneerHint.textContent = err.message;
+        }
+        pioneerPower.disabled = false;
+      }
+    });
+  }
+
+  if (pioneerVolumeSlider) {
+    const endPioneerDrag = () => {
+      pioneerVolumeDragging = false;
+      commitPioneerVolume();
+    };
+    pioneerVolumeSlider.addEventListener("pointerdown", () => {
+      pioneerVolumeDragging = true;
+      clearTimeout(pioneerVolumeTimer);
+    });
+    pioneerVolumeSlider.addEventListener("pointerup", endPioneerDrag);
+    pioneerVolumeSlider.addEventListener("pointercancel", endPioneerDrag);
+    pioneerVolumeSlider.addEventListener("input", pioneerVolumeLabelFromSlider);
+  }
+  if (pioneerVolumeDown) pioneerVolumeDown.addEventListener("click", () => nudgePioneerVolume(-1));
+  if (pioneerVolumeUp) pioneerVolumeUp.addEventListener("click", () => nudgePioneerVolume(1));
 
   async function selectSoundProgram(program, button) {
     sound2ch.disabled = true;

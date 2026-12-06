@@ -1422,6 +1422,49 @@ body::before {
   gap: 1rem;
 }
 
+.pioneer-dialog .pioneer-status {
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+  color: var(--ink-muted, var(--ink));
+}
+
+.pioneer-inputs-wrap {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pioneer-inputs {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 28rem) {
+  .pioneer-inputs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pioneer-inputs .btn.is-active {
+  border-color: var(--accent, #6ea8fe);
+  font-weight: 600;
+}
+
+.pioneer-volume-block {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.pioneer-vol-scale {
+  flex: 1 1 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: var(--ink-muted, var(--ink));
+  padding: 0 0.15rem;
+  margin-top: -0.15rem;
+}
+
 .avr-remote-status {
   margin: 0;
   font-size: 1.05rem;
