@@ -82,14 +82,18 @@ from profiles import (
     note_media_fetch_for_session,
     persist_library_queue_index_for_song as _persist_library_queue_index_for_song_profile,
     profile_from_request,
+    get_session,
     remember_house_library_play,
     remember_house_stream_play,
+    reset_session_media_fetch,
+    touch_session_media_url,
     save_library_queue,
     save_player_prefs,
     session_grouped_host_id,
     session_state_view,
     set_session_grouped_host,
     touch_session,
+    update_session_device_ids,
     update_session_queue,
 )
 from music_lib import (
@@ -117,7 +121,7 @@ from music_lib import (
     utc_now_iso,
 )
 from openai_lookup import about_track, openai_configured
-from up2stream import EQ_GAP_SECS, Up2StreamError, get_eq, join_group, normalize_host, playback_snapshot, set_eq, slave_list
+from up2stream import EQ_GAP_SECS, Up2StreamError, get_eq, join_group, kick_slave, normalize_host, playback_snapshot, set_eq, slave_list
 from up2stream import pause as up2_pause
 from up2stream import play as up2_play
 from up2stream import resume as up2_resume
@@ -651,16 +655,93 @@ def _pinned_sync_host(selected: list[dict]) -> dict | None:
     return next((d for d in selected if d.get("host") == DEFAULT_SYNC_HOST), None)
 
 
-def _group_host_device(profile_id: str, selected: list[dict] | None = None) -> dict | None:
-    selected = _selected_devices(profile_id) if selected is None else selected
-    if not selected:
+def _resolve_group_host(selected: list[dict], group_host_id: str) -> dict | None:
+    if len(selected) < 2:
         return None
     pinned = _pinned_sync_host(selected)
     if pinned:
         return pinned
+    if group_host_id:
+        for device in selected:
+            if device["id"] == group_host_id:
+                return device
+    return selected[0]
+
+
+def _group_host_device(profile_id: str, selected: list[dict] | None = None) -> dict | None:
+    """Sync host for multi-room: live group master first (4Stream-style), pin only when idle."""
+    selected = _selected_devices(profile_id) if selected is None else selected
+    if not selected:
+        return None
+    if len(selected) < 2:
+        return selected[0]
     prefs = _player_prefs(profile_id)
-    host_id = prefs.get("group_host_id")
-    return next((d for d in selected if d["id"] == host_id), selected[0])
+    group_host_id = str(prefs.get("group_host_id") or "")
+    master = _find_group_master(profile_id, selected, group_host_id=group_host_id)
+    if master:
+        return master
+    sess = get_session(profile_id)
+    if sess and (sess.get("song_id") or sess.get("media_url")):
+        host_id = session_grouped_host_id(profile_id)
+        if host_id:
+            for device in selected:
+                if device["id"] == host_id:
+                    return device
+    return _resolve_group_host(selected, group_host_id)
+
+
+def _find_group_master(
+    profile_id: str, selected: list[dict], *, group_host_id: str
+) -> dict | None:
+    """Device that is actually the Linkplay master among a multi-room selection."""
+    if len(selected) < 2:
+        return None
+    masters: list[dict] = []
+    for device in selected:
+        try:
+            if slave_list(device["host"]):
+                masters.append(device)
+        except Up2StreamError:
+            continue
+    if len(masters) == 1:
+        return masters[0]
+    if len(masters) > 1:
+        host_id = session_grouped_host_id(profile_id)
+        if host_id:
+            for device in masters:
+                if device["id"] == host_id:
+                    return device
+        return masters[0]
+    host_id = session_grouped_host_id(profile_id)
+    if host_id:
+        for device in selected:
+            if device["id"] == host_id:
+                return device
+    for device in selected:
+        try:
+            snap = playback_snapshot(device["host"])
+            if str(snap.get("status") or "").lower() in ("play", "pause", "load"):
+                return device
+        except Up2StreamError:
+            continue
+    return _resolve_group_host(selected, group_host_id)
+
+
+def _session_house_media_url(profile_id: str) -> str | None:
+    sess = get_session(profile_id)
+    if not sess:
+        return None
+    url = (sess.get("media_url") or "").strip()
+    if url:
+        return url
+    song_id = str(sess.get("song_id") or "").strip()
+    base = (sess.get("media_base_url") or "").strip()
+    if song_id and base:
+        try:
+            return _abs_media_url(base, song_id)
+        except HTTPException:
+            return None
+    return None
 
 
 def _release_group(profile_id: str) -> None:
@@ -690,6 +771,25 @@ def _slave_ips(master_host: str) -> set[str]:
     return ips
 
 
+def _remove_extra_group_slaves(host: dict, guests: list[dict]) -> None:
+    """Drop Linkplay slaves that are no longer in the selected guest list."""
+    guest_ips = {ip for g in guests if (ip := _host_ip(g["host"]))}
+    try:
+        slaves = slave_list(host["host"])
+    except Up2StreamError:
+        return
+    for slave in slaves:
+        if not isinstance(slave, dict):
+            continue
+        ip = _host_ip(str(slave.get("ip") or ""))
+        if not ip or ip in guest_ips:
+            continue
+        try:
+            kick_slave(host["host"], ip)
+        except Up2StreamError:
+            pass
+
+
 def _ensure_group(profile_id: str) -> tuple[dict, list[dict]]:
     selected = _require_selected_devices(profile_id)
     if len(selected) < 2:
@@ -697,7 +797,9 @@ def _ensure_group(profile_id: str) -> tuple[dict, list[dict]]:
         return selected[0], []
     host = _group_host_device(profile_id, selected)
     guests = [d for d in selected if d["id"] != host["id"]]
+    _remove_extra_group_slaves(host, guests)
     previous = session_grouped_host_id(profile_id)
+    # Only dissolve a group when the sync host actually changes (not when adding a guest).
     if previous and previous != host["id"]:
         try:
             up2_ungroup(_device_by_id(previous)["host"])
@@ -732,11 +834,116 @@ def _ensure_group(profile_id: str) -> tuple[dict, list[dict]]:
     return host, guests
 
 
+def _playback_position_from_devices(devices: list[dict]) -> float:
+    for device in devices:
+        try:
+            snap = playback_snapshot(device["host"])
+            if str(snap.get("status") or "").lower() in ("play", "pause", "load"):
+                return float(snap.get("position_secs") or 0)
+        except Up2StreamError:
+            continue
+    return 0.0
+
+
+def _issue_house_url_on_device(
+    profile_id: str,
+    device: dict,
+    *,
+    position: float = 0.0,
+    grouped_host_id: str | None = None,
+) -> bool:
+    media_url = _session_house_media_url(profile_id)
+    if not media_url:
+        return False
+    if _selection_includes_yamaha(profile_id):
+        global _yamaha_prepared_at
+        try:
+            yamaha_prepare_for_house_streaming()
+            _yamaha_prepared_at = time.monotonic()
+        except Exception as exc:
+            print(f"  [yamaha] prepare failed: {exc}", file=sys.stderr)
+    try:
+        up2_play(device["host"], media_url)
+    except Up2StreamError as e:
+        raise _player_http_error(e) from e
+    pos = max(0.0, float(position or 0))
+    if pos > 1.0:
+        try:
+            up2_seek(device["host"], pos)
+        except Up2StreamError:
+            pass
+    touch_session_media_url(profile_id, media_url)
+    reset_session_media_fetch(profile_id)
+    set_session_grouped_host(profile_id, grouped_host_id)
+    return True
+
+
+def _rehost_group_playback(
+    profile_id: str,
+    new_host: dict,
+    *,
+    from_host: dict | None = None,
+    position: float = 0.0,
+) -> bool:
+    """Move the current stream URL to a new sync host after selection changes."""
+    ok = _issue_house_url_on_device(
+        profile_id,
+        new_host,
+        position=position,
+        grouped_host_id=new_host["id"],
+    )
+    if ok:
+        _log_house_event(
+            "group_rehost",
+            from_host_id=(from_host or {}).get("id"),
+            from_host_name=(from_host or {}).get("name"),
+            to_host_id=new_host["id"],
+            to_host_name=new_host.get("name"),
+            position_secs=round(max(0.0, float(position or 0)), 2),
+        )
+    return ok
+
+
 def _transport_target(profile_id: str) -> dict:
     selected = _require_selected_devices(profile_id)
     if len(selected) >= 2:
         return _group_host_device(profile_id, selected)
     return selected[0]
+
+
+def _active_house_playback(profile_id: str) -> bool:
+    sess = get_session(profile_id)
+    if not sess:
+        return False
+    kind = str(sess.get("kind") or "")
+    if kind not in ("library", "radio", "youtube"):
+        return False
+    if not list(sess.get("device_ids") or []):
+        return False
+    if kind == "library" and not sess.get("song_id"):
+        return False
+    if kind in ("radio", "youtube") and not sess.get("media_url"):
+        return False
+    return True
+
+
+def _selected_speakers_audible(devices: list[dict]) -> bool:
+    for device in devices:
+        try:
+            status = str(playback_snapshot(device["host"]).get("status") or "").lower()
+            if status in ("play", "pause", "load"):
+                return True
+        except Up2StreamError:
+            continue
+    return False
+
+
+def _house_selection_locked(profile_id: str) -> bool:
+    """House locations cannot be re-grouped mid-stream (unlike the 4Stream app)."""
+    if _active_house_playback(profile_id):
+        return True
+    selected = _selected_devices(profile_id)
+    return bool(selected and _selected_speakers_audible(selected))
 
 
 def _group_status(profile_id: str) -> dict:
@@ -884,6 +1091,7 @@ def _player_flags(profile_id: str) -> dict[str, Any]:
         "media_fetched": media_fetched,
         "selected_ids": [d["id"] for d in selected],
         "session_kind": sess.get("kind"),
+        "selection_locked": _house_selection_locked(profile_id),
         **_group_status(profile_id),
     }
 
@@ -1858,15 +2066,122 @@ def api_player_selection(request: Request, body: PlayerSelectionBody):
     selected = [d for d in cfg["devices"] if d["id"] in set(selected_ids)]
     pinned = _pinned_sync_host(selected)
     prefs = _player_prefs(profile_id)
+    prev_selected_ids = list(prefs.get("selected_ids") or [])
+    by_id = {d["id"]: d for d in cfg["devices"]}
+    prev_selected = [by_id[i] for i in prev_selected_ids if i in by_id]
+    if set(selected_ids) == set(prev_selected_ids):
+        gh = str(prefs.get("group_host_id") or "")
+        return {
+            "selected_ids": selected_ids,
+            "group_host_id": gh,
+            "selection_locked": _house_selection_locked(profile_id),
+            **_group_status(profile_id),
+        }
+    if _house_selection_locked(profile_id):
+        raise HTTPException(
+            409,
+            "Stop house playback before changing which locations are selected",
+        )
     if pinned:
         group_host_id = pinned["id"]
     elif prefs.get("group_host_id") not in set(selected_ids):
         group_host_id = selected_ids[0] if selected_ids else ""
     else:
         group_host_id = prefs.get("group_host_id") or ""
+    new_selected = [by_id[i] for i in selected_ids if i in by_id]
+    prev_group_host_id = str(prefs.get("group_host_id") or "")
+    house_active = _active_house_playback(profile_id)
+    speakers_live = _selected_speakers_audible(prev_selected or new_selected)
+    streaming = house_active or speakers_live
+    old_master: dict | None = None
+    if len(prev_selected) >= 2:
+        old_master = _find_group_master(
+            profile_id, prev_selected, group_host_id=prev_group_host_id
+        )
+    elif len(prev_selected) == 1:
+        old_master = prev_selected[0]
+    removed_ids = set(prev_selected_ids) - set(selected_ids)
+    master_removed = bool(old_master and old_master["id"] in removed_ids)
+    handoff_position = (
+        _playback_position_from_devices(prev_selected) if streaming and removed_ids else 0.0
+    )
     save_player_prefs(profile_id, {"selected_ids": selected_ids, "group_host_id": group_host_id})
+    group_info: dict[str, Any] = {}
+    playback_shifted = False
     if len(selected_ids) < 2:
         _release_group(profile_id)
+        if streaming and len(new_selected) == 1:
+            try:
+                if _issue_house_url_on_device(
+                    profile_id,
+                    new_selected[0],
+                    position=handoff_position,
+                    grouped_host_id=None,
+                ):
+                    playback_shifted = True
+                    _log_house_event(
+                        "selection_solo",
+                        profile_id=profile_id,
+                        device_id=new_selected[0]["id"],
+                        position_secs=round(handoff_position, 2),
+                    )
+            except HTTPException:
+                raise
+        if streaming:
+            update_session_device_ids(profile_id, selected_ids)
+    else:
+        new_master = _group_host_device(profile_id, new_selected)
+        try:
+            _ensure_group(profile_id)
+            need_rehost = bool(
+                streaming
+                and new_master
+                and (
+                    master_removed
+                    or (
+                        old_master is not None
+                        and new_master["id"] != old_master["id"]
+                    )
+                )
+            )
+            if need_rehost and new_master:
+                playback_shifted = _rehost_group_playback(
+                    profile_id,
+                    new_master,
+                    from_host=old_master,
+                    position=handoff_position,
+                )
+            if streaming:
+                update_session_device_ids(profile_id, selected_ids)
+            group_info = _group_status(profile_id)
+            _log_house_event(
+                "selection_group",
+                profile_id=profile_id,
+                house_active=house_active,
+                speakers_live=speakers_live,
+                sync_host_id=group_info.get("group_host_id"),
+                master_removed=master_removed,
+                playback_shifted=playback_shifted,
+            )
+        except HTTPException as exc:
+            group_info = _group_status(profile_id)
+            group_info["group_error"] = (
+                exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+            )
+    if len(selected_ids) >= 2 and (house_active or speakers_live):
+        if _selection_includes_yamaha(profile_id):
+            threading.Thread(
+                target=_prepare_yamaha_if_needed,
+                args=(profile_id,),
+                name="yamaha-prepare",
+                daemon=True,
+            ).start()
+        return {
+            "selected_ids": selected_ids,
+            "group_host_id": group_host_id,
+            "playback_shifted": playback_shifted,
+            **group_info,
+        }
     if _selection_includes_yamaha(profile_id):
         threading.Thread(
             target=_prepare_yamaha_if_needed,
@@ -1874,7 +2189,12 @@ def api_player_selection(request: Request, body: PlayerSelectionBody):
             name="yamaha-prepare",
             daemon=True,
         ).start()
-    return {"selected_ids": selected_ids, "group_host_id": group_host_id}
+    return {
+        "selected_ids": selected_ids,
+        "group_host_id": group_host_id,
+        "playback_shifted": playback_shifted,
+        **group_info,
+    }
 
 
 @app.put("/api/player/group-host")
@@ -2101,8 +2421,12 @@ def api_player_tone(body: PlayerToneBody):
 def api_player_playback(request: Request):
     profile_id = _pid(request)
     touch_session(profile_id)
-    flags = _player_flags(profile_id)
     selected = _selected_devices(profile_id)
+    if len(selected) >= 2:
+        master = _group_host_device(profile_id, selected)
+        if master:
+            set_session_grouped_host(profile_id, master["id"])
+    flags = _player_flags(profile_id)
     selected_ids = {d["id"] for d in selected}
     occupancy = all_device_occupancy()
     live = [

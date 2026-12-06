@@ -197,6 +197,11 @@
   let groupVolumeSaveTimer = null;
   let groupVolumeDragTimer = null;
   let playerGroupHostId = "";
+  let houseSelectionLocked = false;
+  let lastHouseGroupJoinAt = 0;
+  const HOUSE_GROUP_JOIN_GRACE_MS = 4500;
+  const HOUSE_SELECTION_LOCK_HINT =
+    "Stop house playback before adding or removing locations.";
   let playerDevices = [];
   let editingDeviceId = null;
   let toneOpenIds = new Set();
@@ -441,6 +446,11 @@
     timeDuration.textContent = "0:00";
   }
 
+  function houseLocationsLocked() {
+    if (!outputIsRemote()) return false;
+    return houseSelectionLocked || Boolean(playingId || currentYoutube);
+  }
+
   function outputIsRemote() {
     return outputSelect.value === "up2stream";
   }
@@ -570,6 +580,25 @@
 
   function selectedDeviceNames() {
     return playerDevices.filter((d) => d.selected).map((d) => d.name);
+  }
+
+  function houseGroupJoinGraceActive() {
+    return lastHouseGroupJoinAt > 0 && Date.now() - lastHouseGroupJoinAt < HOUSE_GROUP_JOIN_GRACE_MS;
+  }
+
+  function formatGroupMissingHint(data) {
+    if (!data || !data.grouped || data.group_ready !== false) return null;
+    const missing = data.group_missing || [];
+    if (!missing.length) return null;
+    const hostName =
+      data.group_host_name || selectedDeviceNames().join(", ") || "speaker";
+    if (houseGroupJoinGraceActive()) {
+      return { text: `Joining ${missing.join(", ")}…`, isError: false };
+    }
+    return {
+      text: `${missing.join(", ")} did not join ${hostName}. Allow those speakers to reach each other.`,
+      isError: true,
+    };
   }
 
   function checkedDevices() {
@@ -744,6 +773,17 @@
         const sub = [occLabel, note, errText].filter(Boolean).join(" · ");
         const subHtml = sub ? `<span class="device-host">${escapeHtml(sub)}</span>` : "";
         const occBlocked = Boolean(occ && occ.profile_id !== profileId);
+        const selBlocked = houseLocationsLocked();
+        let selectTitle = "";
+        if (selBlocked) selectTitle = HOUSE_SELECTION_LOCK_HINT;
+        else if (occBlocked) {
+          selectTitle = occLabel
+            ? `${occLabel.replace(/^In use: /, "")} is using this location`
+            : "This location is in use";
+        }
+        const selectTitleAttr = selectTitle
+          ? ` title="${escapeHtml(selectTitle)}"`
+          : "";
         const yamahaBtn = d.yamaha
           ? `<button type="button" class="btn tiny" data-action="open-receiver">Receiver Controls</button>`
           : "";
@@ -751,8 +791,8 @@
           <div class="device-row" data-device-id="${d.id}">
             <div class="device-identity">
             ${deviceReorderHtml(index, count, d.name)}
-            <label class="device-main">
-              <input type="checkbox" data-action="select-device"${checked}${occBlocked ? " disabled" : ""} />
+            <label class="device-main"${selectTitleAttr}>
+              <input type="checkbox" data-action="select-device"${checked}${selectTitleAttr}${occBlocked || selBlocked ? " disabled" : ""} />
               <span class="device-meta">
                 <strong>${escapeHtml(d.name)}</strong>
                 ${subHtml}
@@ -855,6 +895,7 @@
       }
     }
     playingId = null;
+    houseSelectionLocked = false;
     isPaused = false;
     scrubbing = false;
     remoteDurationSecs = 0;
@@ -868,6 +909,7 @@
     playerBar.hidden = queue.length === 0;
     if (libraryTableMode === "tracks") renderRows();
     renderRadio();
+    if (outputIsRemote()) renderDevices();
     suppressQueueAdvance = false;
     clearNowPlaying();
   }
@@ -2109,7 +2151,9 @@
 
   function stuckFetchMessage() {
     const origin = window.location.origin;
-    const host = playerDevices.find((d) => d.id === playerGroupHostId);
+    const host =
+      syncHostDevice() ||
+      playerDevices.find((d) => d.id === playerGroupHostId);
     const name = host ? host.name : "the UP2STREAM";
     return (
       `UP2STREAM accepted Play but cannot fetch ${origin}. ` +
@@ -2136,6 +2180,11 @@
     if (!outputIsRemote() || (!playingId && !currentYoutube)) return;
     try {
       const data = await api("/api/player/playback");
+      if (data.group_host_id) playerGroupHostId = data.group_host_id;
+      if (typeof data.selection_locked === "boolean") {
+        houseSelectionLocked = data.selection_locked;
+        if (outputIsRemote()) renderDevices();
+      }
       if (data.reachable === false) {
         up2Hint.classList.add("is-error");
         up2Hint.textContent = data.error || "Device not reachable";
@@ -2214,22 +2263,22 @@
       if (stuckCandidate && remoteStuckPollCount === 1) {
         up2Hint.classList.remove("is-error");
         up2Hint.textContent = "Waiting for speaker to fetch the track…";
-      }
-
-      up2Hint.classList.remove("is-error");
-      const names = selectedDeviceNames().join(", ") || "House Location(s)";
-      const hostName = (data && data.group_host_name) || names;
-      if (stuckCandidate && remoteStuckPollCount === 1) {
-        /* hint set above; keep waiting message through track transition */
-      } else if (data && data.grouped && data.group_ready === false && (data.group_missing || []).length) {
-        up2Hint.classList.add("is-error");
-        up2Hint.textContent = `${data.group_missing.join(", ")} did not join ${hostName}. Allow those speakers to reach each other.`;
       } else {
-        up2Hint.textContent = fetched
-          ? data && data.grouped
-            ? `Synced to ${hostName}`
-            : `Playing on ${names}`
-          : "Waiting for speaker to fetch the track…";
+        up2Hint.classList.remove("is-error");
+        const names = selectedDeviceNames().join(", ") || "House Location(s)";
+        const hostName = (data && data.group_host_name) || names;
+        const groupHint = formatGroupMissingHint(data);
+        if (groupHint) {
+          up2Hint.classList.toggle("is-error", groupHint.isError);
+          up2Hint.textContent = groupHint.text;
+        } else {
+          if (data && data.group_ready) lastHouseGroupJoinAt = 0;
+          up2Hint.textContent = fetched
+            ? data && data.grouped
+              ? `Synced to ${hostName}`
+              : `Playing on ${names}`
+            : "Waiting for speaker to fetch the track…";
+        }
       }
 
       if (status === "pause") {
@@ -4176,13 +4225,42 @@
   });
 
   async function persistSelection() {
+    if (houseLocationsLocked()) {
+      throw new Error("Stop house playback before changing locations");
+    }
     const ids = playerDevices.filter((d) => d.selected).map((d) => d.id);
+    if (ids.length > 1 && outputIsRemote()) {
+      lastHouseGroupJoinAt = Date.now();
+      up2Hint.classList.remove("is-error");
+      up2Hint.textContent = "Joining speakers…";
+    }
     const data = await api("/api/player/selection", {
       method: "PUT",
       body: JSON.stringify({ ids }),
     });
     if (data.group_host_id) playerGroupHostId = data.group_host_id;
+    if (typeof data.selection_locked === "boolean") houseSelectionLocked = data.selection_locked;
     syncOutputDest();
+    if (data.group_ready) lastHouseGroupJoinAt = 0;
+    if (data.playback_shifted) {
+      markHouseTrackLoadStart();
+      ignoreRemoteStopUntil = Date.now() + 4000;
+      up2Hint.classList.remove("is-error");
+      up2Hint.textContent = "Waiting for speaker to fetch the track…";
+    }
+    if (outputIsRemote() && ids.length > 1 && !data.playback_shifted) {
+      const groupHint = formatGroupMissingHint(data);
+      if (groupHint) {
+        up2Hint.classList.toggle("is-error", groupHint.isError);
+        up2Hint.textContent = groupHint.text;
+      } else if (data.group_ready) {
+        up2Hint.classList.remove("is-error");
+        up2Hint.textContent = `Synced to ${data.group_host_name || "speaker"}`;
+      } else if (data.group_error) {
+        up2Hint.classList.add("is-error");
+        up2Hint.textContent = data.group_error;
+      }
+    }
   }
 
   function paintDeviceVolume(id, volume) {
@@ -4344,6 +4422,11 @@
   up2DevicesEl.addEventListener("change", async (e) => {
     const selectBox = e.target.closest("[data-action='select-device']");
     if (selectBox) {
+      if (houseLocationsLocked()) {
+        selectBox.checked = !selectBox.checked;
+        setStatus("Stop house playback before changing locations", true);
+        return;
+      }
       const row = selectBox.closest("[data-device-id]");
       const device = playerDevices.find((d) => d.id === row.dataset.deviceId);
       if (device) device.selected = selectBox.checked;
@@ -4467,12 +4550,12 @@
       const data = await api("/api/player/devices");
       playerDevices = data.devices || [];
       playerGroupHostId = data.group_host_id || playerGroupHostId;
+      if (typeof data.selection_locked === "boolean") houseSelectionLocked = data.selection_locked;
       syncDeviceHeaderButtons();
       renderDevices();
       if (outputIsRemote()) {
         const selected = playerDevices.filter((d) => d.selected);
         const unreachable = selected.filter((d) => d.reachable === false);
-        const missing = data.group_missing || [];
         up2Hint.classList.toggle(
           "is-error",
           (selected.length > 0 && unreachable.length === selected.length) || Boolean(data.group_error)
@@ -4486,9 +4569,19 @@
         } else if (selected.length > 1 && data.group_error) {
           up2Hint.textContent = data.group_error;
         } else if (selected.length > 1 && data.group_ready) {
+          lastHouseGroupJoinAt = 0;
           up2Hint.textContent = `Synced to ${data.group_host_name}`;
+        } else if (houseLocationsLocked()) {
+          up2Hint.textContent =
+            "Locations are locked while house playback is running. Stop, change rooms, then Play.";
         } else if (selected.length > 1) {
-          up2Hint.textContent = `Sync host: ${data.group_host_name || "speaker"}. Speakers join on Play.`;
+          const groupHint = formatGroupMissingHint(data);
+          if (groupHint) {
+            up2Hint.classList.toggle("is-error", groupHint.isError);
+            up2Hint.textContent = groupHint.text;
+          } else {
+            up2Hint.textContent = `Sync host: ${data.group_host_name || "speaker"}. Speakers join on Play.`;
+          }
         } else {
           up2Hint.textContent = `Ready: ${selected.map((d) => d.name).join(", ")}`;
         }

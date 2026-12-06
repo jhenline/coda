@@ -483,6 +483,35 @@ def remember_house_stream_play(
             _device_locks[did] = profile_id
 
 
+def touch_session_media_url(profile_id: str, media_url: str) -> None:
+    with _sessions_lock:
+        sess = _playback_sessions.get(profile_id)
+        if sess:
+            sess["media_url"] = media_url
+            sess["last_seen_at"] = time.time()
+
+
+def reset_session_media_fetch(profile_id: str, *, ignore_stop_secs: float = 4.0) -> None:
+    with _sessions_lock:
+        sess = _playback_sessions.get(profile_id)
+        if not sess:
+            return
+        sess["fetched_ids"] = set()
+        sess["ignore_stop_until"] = time.monotonic() + ignore_stop_secs
+        sess["last_seen_at"] = time.time()
+
+
+def update_session_device_ids(profile_id: str, device_ids: list[str]) -> None:
+    """Refresh locks and session device list after speaker selection changes."""
+    acquire_device_locks(profile_id, device_ids)
+    with _sessions_lock:
+        sess = _playback_sessions.get(profile_id)
+        if not sess:
+            return
+        sess["device_ids"] = list(device_ids)
+        sess["last_seen_at"] = time.time()
+
+
 def update_session_queue(profile_id: str, song_id: str | None, queue_ids: list[str], queue_items: list[dict]) -> None:
     with _sessions_lock:
         sess = _playback_sessions.get(profile_id)
