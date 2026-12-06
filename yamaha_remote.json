@@ -1,5 +1,25 @@
 {
   "inputs": {
+    "AV1": {
+      "label": "",
+      "visible": true
+    },
+    "AV4": {
+      "label": "",
+      "visible": true
+    },
+    "AV2": {
+      "label": "",
+      "visible": true
+    },
+    "AV3": {
+      "label": "",
+      "visible": true
+    },
+    "AUDIO2": {
+      "label": "",
+      "visible": true
+    },
     "HDMI3": {
       "label": "Blu-ray",
       "visible": true,
@@ -9,10 +29,55 @@
       "label": "Xbox",
       "visible": true,
       "volume": 38
+    },
+    "AUDIO1": {
+      "label": "",
+      "visible": true
+    },
+    "HDMI2": {
+      "label": "",
+      "visible": true
+    },
+    "HDMI5": {
+      "label": "",
+      "visible": true
+    },
+    "AV6": {
+      "label": "",
+      "visible": true
+    },
+    "HDMI4": {
+      "label": "",
+      "visible": true
+    },
+    "USB": {
+      "label": "",
+      "visible": true
+    },
+    "VAUX": {
+      "label": "",
+      "visible": true
+    },
+    "AV5": {
+      "label": "",
+      "visible": true
     }
   },
   "order": [
+    "AV1",
+    "AV4",
+    "AV2",
+    "AV3",
+    "AUDIO2",
     "HDMI3",
-    "HDMI1"
+    "HDMI1",
+    "AUDIO1",
+    "HDMI2",
+    "HDMI5",
+    "AV6",
+    "HDMI4",
+    "USB",
+    "VAUX",
+    "AV5"
   ]
 }

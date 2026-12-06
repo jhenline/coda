@@ -164,6 +164,11 @@ from pioneer import set_volume as pioneer_set_volume
 from pioneer import status as pioneer_status
 from pioneer import nudge_volume as pioneer_nudge_volume
 from pioneer import set_input as pioneer_set_input
+from pioneer import load_remote_config as pioneer_load_remote_config
+from pioneer import save_remote_config as pioneer_save_remote_config
+from pioneer import remote_layout as pioneer_remote_layout
+from pioneer import select_remote_input as pioneer_select_remote_input
+from pioneer import remote_layout_from_config as pioneer_remote_layout_from_config
 from year_lookup import MusicBrainzClient, lookup_year
 from youtube import YouTubeError
 from youtube import begin_speaker_stream as youtube_begin_stream
@@ -2664,6 +2669,55 @@ def api_pioneer_input(body: PioneerInputBody):
     try:
         return pioneer_set_input(body.input)
     except PioneerError as exc:
+        raise _pioneer_http_error(exc) from exc
+
+
+@app.get("/api/pioneer/remote")
+def api_pioneer_remote():
+    try:
+        return pioneer_remote_layout()
+    except PioneerError as exc:
+        try:
+            cfg = pioneer_load_remote_config()
+        except PioneerError:
+            cfg = {"inputs": {}, "order": []}
+        merged = pioneer_remote_layout_from_config(cfg)
+        merged["reachable"] = False
+        merged["error"] = str(exc)
+        return merged
+
+
+@app.put("/api/pioneer/remote")
+def api_pioneer_remote_put(body: YamahaRemotePutBody):
+    inputs: dict[str, dict] = {}
+    for key, override in body.inputs.items():
+        iid = (key or "").strip()
+        if not iid:
+            continue
+        entry: dict = {}
+        if override.label is not None:
+            text = override.label.strip()
+            if text:
+                entry["label"] = text
+            else:
+                entry["label"] = ""
+        if override.visible is not None:
+            entry["visible"] = bool(override.visible)
+        if override.volume is not None:
+            entry["volume"] = int(override.volume)
+        inputs[iid] = entry
+    try:
+        pioneer_save_remote_config({"inputs": inputs, "order": list(body.order)})
+        return pioneer_remote_layout()
+    except (PioneerError, ValueError) as exc:
+        raise _pioneer_http_error(exc) from exc
+
+
+@app.post("/api/pioneer/remote/select")
+def api_pioneer_remote_select(body: YamahaRemoteSelectBody):
+    try:
+        return pioneer_select_remote_input(body.input, body.volume)
+    except (PioneerError, ValueError) as exc:
         raise _pioneer_http_error(exc) from exc
 
 

@@ -69,48 +69,42 @@
   const deviceReorderToggle = $("device-reorder-toggle");
   let deviceReorderMode = false;
   const up2Hint = $("up2stream-hint");
-  const receiverInput = $("receiver-input");
-  const receiverPower = $("btn-receiver-power");
-  const receiverHint = $("receiver-hint");
-  const receiverDialog = $("receiver-dialog");
-  const receiverVolumeSlider = $("receiver-volume-slider");
-  const receiverVolumeDown = $("receiver-volume-down");
-  const receiverVolumeUp = $("receiver-volume-up");
-  const receiverVolumeValue = $("receiver-volume-value");
   const browserVolume = $("browser-volume");
   const browserVolumeSlider = $("browser-volume-slider");
   const browserVolumeDown = $("browser-volume-down");
   const browserVolumeUp = $("browser-volume-up");
-  let receiverVolumeDragging = false;
-  let receiverVolumeTimer = null;
-  const pioneerDialog = $("pioneer-dialog");
-  const pioneerStatus = $("pioneer-status");
-  const pioneerPower = $("btn-pioneer-power");
-  const pioneerHint = $("pioneer-hint");
-  const pioneerInputs = $("pioneer-inputs");
-  const pioneerVolumeSlider = $("pioneer-volume-slider");
-  const pioneerVolumeDown = $("pioneer-volume-down");
-  const pioneerVolumeUp = $("pioneer-volume-up");
-  const pioneerVolumeValue = $("pioneer-volume-value");
-  let pioneerVolumeDragging = false;
-  let pioneerVolumeTimer = null;
-  const avrRemoteDialog = $("avr-remote-dialog");
-  const avrRemoteStatus = $("avr-remote-status");
-  const avrRemoteActivities = $("avr-remote-activities");
-  const avrRemoteHint = $("avr-remote-hint");
-  const avrRemoteVolumeSlider = $("avr-remote-volume-slider");
-  const avrRemoteVolumeDown = $("avr-remote-volume-down");
-  const avrRemoteVolumeUp = $("avr-remote-volume-up");
-  const avrRemoteVolumeValue = $("avr-remote-volume-value");
-  const avrRemoteMute = $("btn-avr-remote-mute");
-  const avrRemoteRetry = $("btn-avr-remote-retry");
-  const avrCustomizeDialog = $("avr-customize-dialog");
-  const avrCustomizeList = $("avr-customize-list");
-  const avrCustomizeHint = $("avr-customize-hint");
-  const avrCustomizeForm = $("avr-customize-form");
-  let avrRemoteVolumeDragging = false;
-  let avrRemoteVolumeTimer = null;
-  let avrRemoteBusy = false;
+  const receiverControlsDialog = $("receiver-controls-dialog");
+  const rcYamahaStatus = $("rc-yamaha-status");
+  const rcYamahaGrid = $("rc-yamaha-grid");
+  const rcYamahaHidden = $("rc-yamaha-hidden");
+  const rcYamahaHint = $("rc-yamaha-hint");
+  const rcYamahaRetry = $("rc-yamaha-retry");
+  const rcYamahaVolumeSlider = $("rc-yamaha-volume-slider");
+  const rcYamahaVolumeDown = $("rc-yamaha-volume-down");
+  const rcYamahaVolumeUp = $("rc-yamaha-volume-up");
+  const rcYamahaVolumeValue = $("rc-yamaha-volume-value");
+  const rcYamahaMute = $("rc-yamaha-mute");
+  const rcYamahaOff = $("rc-yamaha-off");
+  const rcPioneerStatus = $("rc-pioneer-status");
+  const rcPioneerGrid = $("rc-pioneer-grid");
+  const rcPioneerHidden = $("rc-pioneer-hidden");
+  const rcPioneerHint = $("rc-pioneer-hint");
+  const rcPioneerRetry = $("rc-pioneer-retry");
+  const rcPioneerVolumeSlider = $("rc-pioneer-volume-slider");
+  const rcPioneerVolumeDown = $("rc-pioneer-volume-down");
+  const rcPioneerVolumeUp = $("rc-pioneer-volume-up");
+  const rcPioneerVolumeValue = $("rc-pioneer-volume-value");
+  const rcPioneerOff = $("rc-pioneer-off");
+  const rcPioneerVolScaleMin = $("rc-pioneer-vol-scale-min");
+  const rcPioneerVolScaleMax = $("rc-pioneer-vol-scale-max");
+  let rcYamahaVolumeDragging = false;
+  let rcYamahaVolumeTimer = null;
+  let rcPioneerVolumeDragging = false;
+  let rcPioneerVolumeTimer = null;
+  let rcYamahaBusy = false;
+  let rcPioneerBusy = false;
+  let rcYamahaAllInputs = [];
+  let rcPioneerAllInputs = [];
   const sound2ch = $("btn-sound-2ch");
   const sound7ch = $("btn-sound-7ch");
   const SOUND_2CH = "2ch Stereo";
@@ -795,9 +789,6 @@
         const selectTitleAttr = selectTitle
           ? ` title="${escapeHtml(selectTitle)}"`
           : "";
-        const yamahaBtn = d.yamaha
-          ? `<button type="button" class="btn tiny" data-action="open-receiver">Receiver Controls</button>`
-          : "";
         return `
           <div class="device-row" data-device-id="${d.id}">
             <div class="device-identity">
@@ -809,7 +800,6 @@
                 ${subHtml}
               </span>
             </label>
-            ${yamahaBtn}
             </div>
             <div class="device-controls">
               <button type="button" class="btn tiny" data-action="mute-device">${muteLabel}</button>
@@ -4533,8 +4523,6 @@
         });
         device.mute = Boolean(data.mute);
         renderDevices();
-      } else if (action === "open-receiver") {
-        openReceiverDialog();
       } else if (action === "move-device-up" && id) {
         await moveDevice(id, -1);
       } else if (action === "move-device-down" && id) {
@@ -4614,79 +4602,443 @@
     sound7ch.classList.toggle("is-active", on && program === SOUND_7CH.toLowerCase());
   }
 
-  function renderReceiverPower(data) {
-    const on = (data.power || "").toLowerCase() === "on";
-    receiverPower.disabled = false;
-    receiverPower.dataset.power = on ? "on" : "off";
-    receiverPower.textContent = on ? "Turn off" : "Turn on";
+  function rcOverrideForItem(item, cfgInputs) {
+    const ov = (cfgInputs && cfgInputs[item.id]) || {};
+    const labelVal = ov.label !== undefined && ov.label !== null ? String(ov.label) : "";
+    const volVal = ov.volume !== undefined && ov.volume !== null ? String(ov.volume) : "";
+    const visible = ov.visible !== undefined ? Boolean(ov.visible) : item.visible !== false;
+    return { labelVal, volVal, visible };
   }
 
-  function renderReceiverVolume(data) {
-    const on = (data.power || "").toLowerCase() === "on";
-    const vol = Number(data.volume);
-    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
-    if (receiverVolumeSlider) {
-      if (Number.isFinite(vol) && !receiverVolumeDragging) {
-        receiverVolumeSlider.value = String(Math.round(vol));
-        if (receiverVolumeValue) receiverVolumeValue.textContent = String(Math.round(vol));
-      }
-      receiverVolumeSlider.disabled = !ready;
+  function buildRcSettingsPanel(item, cfgInputs) {
+    const { labelVal, volVal, visible } = rcOverrideForItem(item, cfgInputs);
+    const panel = document.createElement("details");
+    panel.className = "receiver-source-settings";
+    panel.innerHTML = `
+      <summary class="receiver-source-settings-summary" aria-hidden="true"></summary>
+      <p class="output-hint">Receiver: ${escapeHtml(item.receiver_name || item.id)}</p>
+      <label class="field">
+        <span>Button label</span>
+        <input type="text" name="label" value="${escapeHtml(labelVal)}" placeholder="${escapeHtml(item.receiver_name || item.id)}" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Volume on select</span>
+        <input type="number" name="volume" min="0" max="100" step="1" value="${escapeHtml(volVal)}" placeholder="Leave blank" />
+      </label>
+      <label class="options-check">
+        <input type="checkbox" name="visible"${visible ? " checked" : ""} />
+        Show on remote
+      </label>
+      <div class="receiver-source-order">
+        <button type="button" class="btn tiny" data-rc-action="move-up" aria-label="Move up">↑</button>
+        <button type="button" class="btn tiny" data-rc-action="move-down" aria-label="Move down">↓</button>
+      </div>
+      <button type="button" class="btn tiny primary" data-rc-action="save-settings">Save</button>
+    `;
+    return panel;
+  }
+
+  function readRcCellOverrides(cell) {
+    const id = cell.dataset.inputId;
+    if (!id) return null;
+    const labelEl = cell.querySelector('[name="label"]');
+    const volEl = cell.querySelector('[name="volume"]');
+    const visEl = cell.querySelector('[name="visible"]');
+    const entry = {
+      visible: Boolean(visEl && visEl.checked),
+      label: labelEl ? labelEl.value.trim() : "",
+    };
+    const volRaw = volEl ? volEl.value.trim() : "";
+    if (volRaw !== "") {
+      const vol = Number(volRaw);
+      if (Number.isFinite(vol)) entry.volume = Math.max(0, Math.min(100, Math.round(vol)));
     }
-    if (receiverVolumeDown) receiverVolumeDown.disabled = !ready;
-    if (receiverVolumeUp) receiverVolumeUp.disabled = !ready;
+    return { id, entry };
   }
 
-  function queueReceiverVolumeSave(volume) {
-    if (receiverVolumeValue) receiverVolumeValue.textContent = String(volume);
-    clearTimeout(receiverVolumeTimer);
-    receiverVolumeTimer = setTimeout(() => {
-      api("/api/yamaha/volume", {
-        method: "POST",
-        body: JSON.stringify({ volume }),
-      })
-        .then(renderReceiver)
-        .catch((err) => {
-          if (!receiverHint) return;
-          receiverHint.hidden = false;
-          receiverHint.classList.add("is-error");
-          receiverHint.textContent = err.message;
-        });
-    }, 120);
+  function collectRcRemoteConfig(gridEl, hiddenEl) {
+    const order = [];
+    const inputs = {};
+    if (gridEl) {
+      for (const cell of gridEl.querySelectorAll(".receiver-source-cell")) {
+        const parsed = readRcCellOverrides(cell);
+        if (!parsed) continue;
+        order.push(parsed.id);
+        inputs[parsed.id] = parsed.entry;
+      }
+    }
+    if (hiddenEl) {
+      for (const row of hiddenEl.querySelectorAll(".receiver-hidden-row")) {
+        const parsed = readRcCellOverrides(row);
+        if (!parsed) continue;
+        order.push(parsed.id);
+        inputs[parsed.id] = parsed.entry;
+      }
+    }
+    return { inputs, order };
   }
 
-  function openReceiverDialog() {
-    if (receiverDialog && receiverDialog.showModal) receiverDialog.showModal();
-    loadReceiver();
-  }
-
-  function renderPioneerStatus(data) {
-    if (!pioneerStatus) return;
+  function renderRcRemoteStatus(data, statusEl, includeMute) {
+    if (!statusEl) return;
     if (!data.reachable) {
-      pioneerStatus.textContent = data.error || "Receiver not reachable";
+      statusEl.textContent = data.error || "Receiver not reachable";
       return;
     }
     const power = (data.power || "").toLowerCase();
-    if (power === "on") {
-      const parts = ["On"];
-      if (data.input_label) parts.push(data.input_label);
-      if (Number.isFinite(Number(data.volume))) parts.push(`Volume ${Math.round(Number(data.volume))}`);
-      pioneerStatus.textContent = parts.join(" · ");
+    const on = power === "on";
+    if (!on) {
+      statusEl.textContent =
+        power === "standby"
+          ? "Standby — tap a source below to turn on"
+          : "Off — tap a source below to turn on";
       return;
     }
-    if (Number.isFinite(Number(data.volume))) {
-      pioneerStatus.textContent = `On · Volume ${Math.round(Number(data.volume))}`;
-      return;
-    }
-    pioneerStatus.textContent =
-      power === "standby" ? "Standby" : "Off or unknown — use Power to turn on";
+    const parts = ["On"];
+    const inputName = data.input_name || data.input_label;
+    if (inputName) parts.push(inputName);
+    if (Number.isFinite(Number(data.volume))) parts.push(`Volume ${Math.round(Number(data.volume))}`);
+    if (includeMute && data.muted) parts.push("Muted");
+    statusEl.textContent = parts.join(" · ");
   }
 
-  function renderPioneerPower(data) {
-    if (!pioneerPower) return;
+  function renderRcSourceGrid(section, data) {
+    const { gridEl, hiddenEl, hintEl } = section;
+    if (!gridEl) return;
+    const cfgInputs = (data.config && data.config.inputs) || {};
+    const allInputs = data.all_inputs || [];
+    section.allInputs = allInputs;
+    gridEl.replaceChildren();
+    const list = data.buttons || [];
+    const ready = Boolean(data.reachable);
+    for (const item of list) {
+      const cell = document.createElement("div");
+      cell.className = "receiver-source-cell";
+      cell.dataset.inputId = item.id;
+      const head = document.createElement("div");
+      head.className = "receiver-source-cell-head";
+      const wrap = document.createElement("div");
+      wrap.className = "receiver-source-btn-wrap";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn activity-btn receiver-source-main-btn";
+      if (item.selected) btn.classList.add("is-active");
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "receiver-source-label";
+      labelSpan.textContent = item.label;
+      btn.append(labelSpan);
+      btn.disabled = rcSectionIsBusy(section) || !ready;
+      btn.addEventListener("click", () => {
+        runRcRemoteSelect(section, item.id).catch((err) => {
+          if (!hintEl) return;
+          hintEl.hidden = false;
+          hintEl.classList.add("is-error");
+          hintEl.textContent = err.message;
+        });
+      });
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn tiny ghost receiver-source-edit";
+      editBtn.setAttribute("aria-label", `Edit ${item.label} button`);
+      editBtn.textContent = "✎";
+      editBtn.disabled = btn.disabled;
+      editBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const panel = cell.querySelector(".receiver-source-settings");
+        if (panel) panel.open = true;
+      });
+      wrap.append(btn, editBtn);
+      head.append(wrap);
+      cell.append(head, buildRcSettingsPanel(item, cfgInputs));
+      gridEl.appendChild(cell);
+    }
+    if (hiddenEl) {
+      const hiddenItems = allInputs.filter((item) => item.visible === false);
+      hiddenEl.replaceChildren();
+      if (!hiddenItems.length) {
+        hiddenEl.hidden = true;
+      } else {
+        hiddenEl.hidden = false;
+        const title = document.createElement("p");
+        title.className = "receiver-hidden-title";
+        title.textContent = "Hidden inputs";
+        hiddenEl.appendChild(title);
+        for (const item of hiddenItems) {
+          const row = document.createElement("div");
+          row.className = "receiver-hidden-row receiver-source-cell";
+          row.dataset.inputId = item.id;
+          const label = document.createElement("span");
+          label.className = "receiver-hidden-label";
+          label.textContent = `${item.label} (${item.receiver_name || item.id})`;
+          row.append(label, buildRcSettingsPanel(item, cfgInputs));
+          hiddenEl.appendChild(row);
+        }
+      }
+    }
+    const onGridClick = async (e) => {
+      const actionBtn = e.target.closest("[data-rc-action]");
+      if (!actionBtn || !gridEl.contains(actionBtn)) return;
+      const cell = actionBtn.closest(".receiver-source-cell");
+      if (!cell) return;
+      const action = actionBtn.dataset.rcAction;
+      if (action === "move-up" && cell.previousElementSibling) {
+        gridEl.insertBefore(cell, cell.previousElementSibling);
+      } else if (action === "move-down" && cell.nextElementSibling) {
+        gridEl.insertBefore(cell.nextElementSibling, cell);
+      } else if (action === "save-settings") {
+        await saveRcRemoteConfig(section);
+        const panel = cell.querySelector(".receiver-source-settings");
+        if (panel) panel.open = false;
+      }
+    };
+    gridEl.onclick = onGridClick;
+    if (hiddenEl) {
+      hiddenEl.onclick = async (e) => {
+        const actionBtn = e.target.closest("[data-rc-action]");
+        if (!actionBtn || !hiddenEl.contains(actionBtn)) return;
+        const row = actionBtn.closest(".receiver-hidden-row");
+        if (!row) return;
+        if (actionBtn.dataset.rcAction === "save-settings") {
+          await saveRcRemoteConfig(section);
+          const panel = row.querySelector(".receiver-source-settings");
+          if (panel) panel.open = false;
+        }
+      };
+    }
+  }
+
+  async function saveRcRemoteConfig(section) {
+    const body = collectRcRemoteConfig(section.gridEl, section.hiddenEl);
+    if (section.hintEl) section.hintEl.hidden = true;
+    try {
+      await api(section.putPath, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+      await section.reloadFn();
+    } catch (err) {
+      if (section.hintEl) {
+        section.hintEl.hidden = false;
+        section.hintEl.classList.add("is-error");
+        section.hintEl.textContent = err.message;
+      }
+      throw err;
+    }
+  }
+
+  function rcSectionIsBusy(section) {
+    return section.kind === "yamaha" ? rcYamahaBusy : rcPioneerBusy;
+  }
+
+  function setRcSectionIsBusy(section, busy) {
+    if (section.kind === "yamaha") rcYamahaBusy = busy;
+    else rcPioneerBusy = busy;
+  }
+
+  async function runRcRemoteSelect(section, inputId) {
+    if (rcSectionIsBusy(section)) return;
+    setRcSectionIsBusy(section, true);
+    setRcSectionBusy(section, true);
+    if (section.hintEl) section.hintEl.hidden = true;
+    try {
+      await api(section.selectPath, {
+        method: "POST",
+        body: JSON.stringify({ input: inputId }),
+      });
+    } finally {
+      setRcSectionIsBusy(section, false);
+      setRcSectionBusy(section, false);
+    }
+    await section.reloadFn();
+  }
+
+  function setRcSectionBusy(section, busy) {
+    if (section.gridEl) {
+      for (const btn of section.gridEl.querySelectorAll(".receiver-source-main-btn")) {
+        btn.disabled = busy;
+        const wrap = btn.closest(".receiver-source-btn-wrap");
+        const edit = wrap && wrap.querySelector(".receiver-source-edit");
+        if (edit) edit.disabled = busy || btn.disabled;
+      }
+    }
+    if (section.kind === "yamaha" && rcYamahaMute) {
+      rcYamahaMute.disabled = busy || rcYamahaMute.dataset.allow !== "1";
+    }
+    if (section.offBtn) section.offBtn.disabled = busy || !section.lastReachable;
+  }
+
+  const RC_YAMAHA = {
+    kind: "yamaha",
+    remotePath: "/api/yamaha/remote",
+    selectPath: "/api/yamaha/remote/select",
+    putPath: "/api/yamaha/remote",
+    volumePath: "/api/yamaha/volume",
+    powerPath: "/api/yamaha/power",
+    mutePath: "/api/yamaha/mute",
+    gridEl: rcYamahaGrid,
+    hiddenEl: rcYamahaHidden,
+    statusEl: rcYamahaStatus,
+    hintEl: rcYamahaHint,
+    retryEl: rcYamahaRetry,
+    volumeSlider: rcYamahaVolumeSlider,
+    volumeDown: rcYamahaVolumeDown,
+    volumeUp: rcYamahaVolumeUp,
+    volumeValue: rcYamahaVolumeValue,
+    muteBtn: rcYamahaMute,
+    offBtn: rcYamahaOff,
+    lastReachable: false,
+    reloadFn: () => loadRcYamaha(),
+    allInputs: [],
+  };
+
+  const RC_PIONEER = {
+    kind: "pioneer",
+    remotePath: "/api/pioneer/remote",
+    selectPath: "/api/pioneer/remote/select",
+    putPath: "/api/pioneer/remote",
+    volumePath: "/api/pioneer/volume",
+    powerPath: "/api/pioneer/power",
+    gridEl: rcPioneerGrid,
+    hiddenEl: rcPioneerHidden,
+    statusEl: rcPioneerStatus,
+    hintEl: rcPioneerHint,
+    retryEl: rcPioneerRetry,
+    volumeSlider: rcPioneerVolumeSlider,
+    volumeDown: rcPioneerVolumeDown,
+    volumeUp: rcPioneerVolumeUp,
+    volumeValue: rcPioneerVolumeValue,
+    offBtn: rcPioneerOff,
+    lastReachable: false,
+    reloadFn: () => loadRcPioneer(),
+    allInputs: [],
+  };
+
+  function renderRcYamahaVolume(data) {
     const on = (data.power || "").toLowerCase() === "on";
-    pioneerPower.disabled = !data.reachable;
-    pioneerPower.dataset.power = on ? "on" : "off";
-    pioneerPower.textContent = on ? "Turn off" : "Turn on";
+    const vol = Number(data.volume);
+    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
+    if (rcYamahaVolumeSlider) {
+      if (Number.isFinite(vol) && !rcYamahaVolumeDragging) {
+        rcYamahaVolumeSlider.value = String(Math.round(vol));
+        if (rcYamahaVolumeValue) rcYamahaVolumeValue.textContent = String(Math.round(vol));
+      }
+      rcYamahaVolumeSlider.disabled = !ready || rcYamahaBusy;
+    }
+    if (rcYamahaVolumeDown) rcYamahaVolumeDown.disabled = !ready || rcYamahaBusy;
+    if (rcYamahaVolumeUp) rcYamahaVolumeUp.disabled = !ready || rcYamahaBusy;
+    if (rcYamahaMute) {
+      rcYamahaMute.dataset.allow = ready ? "1" : "0";
+      rcYamahaMute.disabled = !ready || rcYamahaBusy;
+      rcYamahaMute.textContent = data.muted ? "Unmute" : "Mute";
+      rcYamahaMute.dataset.muted = data.muted ? "1" : "0";
+    }
+    if (rcYamahaOff) rcYamahaOff.disabled = !data.reachable || rcYamahaBusy;
+  }
+
+  function renderRcPioneerVolume(data) {
+    const on = (data.power || "").toLowerCase() === "on";
+    const vol = Number(data.volume);
+    const volDb = Number(data.volume_db);
+    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
+    if (rcPioneerVolumeSlider) {
+      if (Number.isFinite(vol) && !rcPioneerVolumeDragging) {
+        rcPioneerVolumeSlider.value = String(Math.round(vol));
+        if (rcPioneerVolumeValue) {
+          rcPioneerVolumeValue.textContent = formatPioneerVolumeLabel(vol, volDb);
+        }
+      }
+      rcPioneerVolumeSlider.disabled = !ready || rcPioneerBusy;
+    }
+    if (rcPioneerVolScaleMin) {
+      rcPioneerVolScaleMin.textContent = `0 · ${formatPioneerDb(pioneerDbFromPct(0))}`;
+    }
+    if (rcPioneerVolScaleMax) {
+      rcPioneerVolScaleMax.textContent = `100 · ${formatPioneerDb(pioneerDbFromPct(100))}`;
+    }
+    if (rcPioneerVolumeDown) rcPioneerVolumeDown.disabled = !ready || rcPioneerBusy;
+    if (rcPioneerVolumeUp) rcPioneerVolumeUp.disabled = !ready || rcPioneerBusy;
+    if (rcPioneerOff) rcPioneerOff.disabled = !data.reachable || rcPioneerBusy;
+  }
+
+  function renderRcYamaha(data) {
+    RC_YAMAHA.lastReachable = Boolean(data.reachable);
+    rcYamahaAllInputs = data.all_inputs || [];
+    renderRcRemoteStatus(data, rcYamahaStatus, true);
+    renderRcSourceGrid(RC_YAMAHA, data);
+    renderSoundProgram(data);
+    renderRcYamahaVolume(data);
+    if (rcYamahaHint) {
+      rcYamahaHint.hidden = true;
+      rcYamahaHint.textContent = "";
+      rcYamahaHint.classList.remove("is-error");
+    }
+    if (!data.reachable && rcYamahaHint) {
+      rcYamahaHint.hidden = false;
+      rcYamahaHint.classList.add("is-error");
+      rcYamahaHint.textContent = data.error || "Receiver not reachable";
+    }
+  }
+
+  function renderRcPioneer(data) {
+    RC_PIONEER.lastReachable = Boolean(data.reachable);
+    rcPioneerAllInputs = data.all_inputs || [];
+    renderRcRemoteStatus(data, rcPioneerStatus, false);
+    renderRcSourceGrid(RC_PIONEER, data);
+    renderRcPioneerVolume(data);
+    if (rcPioneerHint) {
+      rcPioneerHint.hidden = true;
+      rcPioneerHint.textContent = "";
+      rcPioneerHint.classList.remove("is-error");
+    }
+    if (!data.reachable && rcPioneerHint) {
+      rcPioneerHint.hidden = false;
+      rcPioneerHint.classList.add("is-error");
+      rcPioneerHint.textContent = data.error || "Receiver not reachable";
+    }
+  }
+
+  function showRcLoadError(section, err) {
+    const notFound = err && err.status === 404;
+    if (section.retryEl) section.retryEl.hidden = false;
+    if (section.gridEl) section.gridEl.replaceChildren();
+    if (section.statusEl) {
+      section.statusEl.textContent = notFound ? "App needs a refresh" : "Receiver not reachable";
+    }
+    if (section.hintEl) {
+      section.hintEl.hidden = false;
+      section.hintEl.classList.add("is-error");
+      section.hintEl.textContent = notFound
+        ? "Reload this page, then open Receiver Controls again."
+        : (err && err.message) || "Receiver not reachable";
+    }
+    if (section.kind === "yamaha") {
+      renderRcYamahaVolume({ reachable: false, power: "standby", muted: false });
+      renderSoundProgram({ power: "standby", program: "" });
+    } else {
+      renderRcPioneerVolume({ reachable: false, power: "standby" });
+    }
+  }
+
+  async function loadRcYamaha() {
+    if (rcYamahaRetry) rcYamahaRetry.hidden = true;
+    try {
+      const data = await api(RC_YAMAHA.remotePath);
+      renderRcYamaha(data);
+    } catch (err) {
+      showRcLoadError(RC_YAMAHA, err);
+      throw err;
+    }
+  }
+
+  async function loadRcPioneer() {
+    if (rcPioneerRetry) rcPioneerRetry.hidden = true;
+    try {
+      const data = await api(RC_PIONEER.remotePath);
+      renderRcPioneer(data);
+    } catch (err) {
+      showRcLoadError(RC_PIONEER, err);
+      throw err;
+    }
   }
 
   function formatPioneerDb(db) {
@@ -4709,140 +5061,74 @@
     return dbText ? `${pctRound} · ${dbText}` : String(pctRound);
   }
 
-  function renderPioneerVolume(data) {
-    const on = (data.power || "").toLowerCase() === "on";
-    const vol = Number(data.volume);
-    const volDb = Number(data.volume_db);
-    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
-    if (pioneerVolumeSlider) {
-      if (Number.isFinite(vol) && !pioneerVolumeDragging) {
-        pioneerVolumeSlider.value = String(Math.round(vol));
-        if (pioneerVolumeValue) {
-          pioneerVolumeValue.textContent = formatPioneerVolumeLabel(vol, volDb);
-        }
-      }
-      pioneerVolumeSlider.disabled = !ready;
-    }
-    const scaleMin = $("pioneer-vol-scale-min");
-    const scaleMax = $("pioneer-vol-scale-max");
-    if (scaleMin) {
-      scaleMin.textContent = `0 · ${formatPioneerDb(pioneerDbFromPct(0))}`;
-    }
-    if (scaleMax) {
-      scaleMax.textContent = `100 · ${formatPioneerDb(pioneerDbFromPct(100))}`;
-    }
-    if (pioneerVolumeDown) pioneerVolumeDown.disabled = !ready;
-    if (pioneerVolumeUp) pioneerVolumeUp.disabled = !ready;
-    renderPioneerInputs(data);
-  }
-
-  function renderPioneerInputs(data) {
-    if (!pioneerInputs) return;
-    const on = (data.power || "").toLowerCase() === "on";
-    const enabled = Boolean(data.reachable) && on;
-    const current = data.input || "";
-    const items = Array.isArray(data.inputs) ? data.inputs : [];
-    pioneerInputs.replaceChildren();
-    for (const item of items) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn tiny";
-      btn.textContent = item.label || item.id;
-      btn.dataset.inputId = item.id;
-      btn.disabled = !enabled;
-      if (item.id === current || String(item.id).padStart(2, "0") === String(current).padStart(2, "0")) {
-        btn.classList.add("is-active");
-      }
-      btn.addEventListener("click", () => selectPioneerInput(item.id));
-      pioneerInputs.appendChild(btn);
-    }
-  }
-
-  async function selectPioneerInput(inputId) {
-    if (!inputId || !pioneerInputs) return;
-    pioneerInputs.querySelectorAll("button").forEach((btn) => {
-      btn.disabled = true;
-    });
-    if (pioneerHint) pioneerHint.hidden = true;
-    try {
-      renderPioneer(
-        await api("/api/pioneer/input", {
-          method: "POST",
-          body: JSON.stringify({ input: inputId }),
-        }),
-      );
-    } catch (err) {
-      if (pioneerHint) {
-        pioneerHint.hidden = false;
-        pioneerHint.classList.add("is-error");
-        pioneerHint.textContent = err.message;
-      }
-      loadPioneer();
-    }
-  }
-
-  function renderPioneer(data) {
-    renderPioneerStatus(data);
-    renderPioneerPower(data);
-    renderPioneerVolume(data);
-    if (pioneerHint) {
-      pioneerHint.hidden = true;
-      pioneerHint.textContent = "";
-      pioneerHint.classList.remove("is-error");
-    }
-  }
-
   function pioneerVolumeLabelFromSlider() {
-    if (!pioneerVolumeSlider) return;
-    const vol = Number(pioneerVolumeSlider.value);
-    if (pioneerVolumeValue) {
-      pioneerVolumeValue.textContent = formatPioneerVolumeLabel(vol, NaN);
+    if (!rcPioneerVolumeSlider) return;
+    const vol = Number(rcPioneerVolumeSlider.value);
+    if (rcPioneerVolumeValue) {
+      rcPioneerVolumeValue.textContent = formatPioneerVolumeLabel(vol, NaN);
     }
   }
 
-  function commitPioneerVolume() {
-    if (!pioneerVolumeSlider || pioneerVolumeSlider.disabled) return;
-    const volume = Math.round(Number(pioneerVolumeSlider.value));
-    clearTimeout(pioneerVolumeTimer);
-    api("/api/pioneer/volume", {
+  function queueRcYamahaVolumeSave(volume) {
+    if (rcYamahaVolumeValue) rcYamahaVolumeValue.textContent = String(volume);
+    clearTimeout(rcYamahaVolumeTimer);
+    rcYamahaVolumeTimer = setTimeout(() => {
+      api(RC_YAMAHA.volumePath, {
+        method: "POST",
+        body: JSON.stringify({ volume }),
+      })
+        .then(() => loadRcYamaha())
+        .catch((err) => {
+          if (!rcYamahaHint) return;
+          rcYamahaHint.hidden = false;
+          rcYamahaHint.classList.add("is-error");
+          rcYamahaHint.textContent = err.message;
+        });
+    }, 120);
+  }
+
+  function commitRcPioneerVolume() {
+    if (!rcPioneerVolumeSlider || rcPioneerVolumeSlider.disabled) return;
+    const volume = Math.round(Number(rcPioneerVolumeSlider.value));
+    clearTimeout(rcPioneerVolumeTimer);
+    api(RC_PIONEER.volumePath, {
       method: "POST",
       body: JSON.stringify({ volume }),
     })
-      .then(renderPioneer)
+      .then(() => loadRcPioneer())
       .catch((err) => {
-        if (!pioneerHint) return;
-        pioneerHint.hidden = false;
-        pioneerHint.classList.add("is-error");
-        pioneerHint.textContent = err.message;
+        if (!rcPioneerHint) return;
+        rcPioneerHint.hidden = false;
+        rcPioneerHint.classList.add("is-error");
+        rcPioneerHint.textContent = err.message;
       });
   }
 
-  async function nudgePioneerVolume(delta) {
-    if (!pioneerVolumeSlider || pioneerVolumeSlider.disabled) return;
-    clearTimeout(pioneerVolumeTimer);
-    if (pioneerHint) pioneerHint.hidden = true;
+  async function nudgeRcPioneerVolume(delta) {
+    if (!rcPioneerVolumeSlider || rcPioneerVolumeSlider.disabled) return;
+    clearTimeout(rcPioneerVolumeTimer);
+    if (rcPioneerHint) rcPioneerHint.hidden = true;
     try {
-      renderPioneer(
-        await api("/api/pioneer/nudge", {
-          method: "POST",
-          body: JSON.stringify({ delta }),
-        }),
-      );
+      await api("/api/pioneer/nudge", {
+        method: "POST",
+        body: JSON.stringify({ delta }),
+      });
+      await loadRcPioneer();
     } catch (err) {
-      if (err.status === 404 && pioneerVolumeSlider) {
+      if (err.status === 404 && rcPioneerVolumeSlider) {
         const next = Math.max(
           0,
-          Math.min(100, Math.round(Number(pioneerVolumeSlider.value) + delta)),
+          Math.min(100, Math.round(Number(rcPioneerVolumeSlider.value) + delta)),
         );
-        pioneerVolumeSlider.value = String(next);
+        rcPioneerVolumeSlider.value = String(next);
         pioneerVolumeLabelFromSlider();
-        commitPioneerVolume();
+        commitRcPioneerVolume();
         return;
       }
-      if (pioneerHint) {
-        pioneerHint.hidden = false;
-        pioneerHint.classList.add("is-error");
-        pioneerHint.textContent =
+      if (rcPioneerHint) {
+        rcPioneerHint.hidden = false;
+        rcPioneerHint.classList.add("is-error");
+        rcPioneerHint.textContent =
           err.status === 404
             ? "Pioneer volume API missing — restart winnowtunes, then hard-refresh this page."
             : err.message;
@@ -4850,402 +5136,11 @@
     }
   }
 
-  function openPioneerDialog() {
-    if (pioneerDialog && pioneerDialog.showModal) pioneerDialog.showModal();
-    loadPioneer();
-  }
-
-  async function loadPioneer() {
-    if (pioneerStatus) pioneerStatus.textContent = "Loading…";
-    if (pioneerPower) pioneerPower.disabled = true;
-    if (pioneerInputs) pioneerInputs.replaceChildren();
-    renderPioneerVolume({ reachable: false, power: "standby", inputs: [] });
-    try {
-      const data = await api("/api/pioneer");
-      renderPioneer(data);
-    } catch (err) {
-      renderPioneer({ reachable: false, power: "standby" });
-      if (pioneerHint) {
-        pioneerHint.hidden = false;
-        pioneerHint.classList.add("is-error");
-        pioneerHint.textContent = err.message;
-      }
+  function openReceiverControlsDialog() {
+    if (receiverControlsDialog && receiverControlsDialog.showModal) {
+      receiverControlsDialog.showModal();
     }
-  }
-
-  function setAvrRemoteBusy(busy) {
-    avrRemoteBusy = busy;
-    const buttons = avrRemoteActivities
-      ? [...avrRemoteActivities.querySelectorAll(".activity-btn")]
-      : [];
-    for (const btn of buttons) {
-      btn.disabled = busy;
-    }
-    if (avrRemoteMute) avrRemoteMute.disabled = busy || avrRemoteMute.dataset.allow !== "1";
-  }
-
-  function renderAvrRemoteStatus(data) {
-    if (!avrRemoteStatus) return;
-    if (!data.reachable) {
-      avrRemoteStatus.textContent = "Receiver not reachable";
-      return;
-    }
-    const power = (data.power || "").toLowerCase();
-    const on = power === "on";
-    if (!on) {
-      avrRemoteStatus.textContent =
-        power === "standby"
-          ? "Standby — tap a source below to turn on"
-          : "Off — tap a source below to turn on";
-      return;
-    }
-    const parts = ["On"];
-    if (data.input_name) parts.push(data.input_name);
-    if (Number.isFinite(Number(data.volume))) parts.push(`Volume ${Math.round(Number(data.volume))}`);
-    if (data.muted) parts.push("Muted");
-    avrRemoteStatus.textContent = parts.join(" · ");
-  }
-
-  function renderAvrRemoteActivities(data) {
-    if (!avrRemoteActivities) return;
-    avrRemoteActivities.replaceChildren();
-    const list = data.buttons || [];
-    const ready = Boolean(data.reachable);
-    for (const item of list) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn activity-btn";
-      if (item.selected) btn.classList.add("is-active");
-      btn.textContent = item.label;
-      btn.dataset.inputId = item.id;
-      btn.disabled = avrRemoteBusy || !ready;
-      btn.addEventListener("click", () => {
-        runAvrRemoteSelect(item.id).catch((err) => {
-          if (!avrRemoteHint) return;
-          avrRemoteHint.hidden = false;
-          avrRemoteHint.classList.add("is-error");
-          avrRemoteHint.textContent = err.message;
-        });
-      });
-      avrRemoteActivities.appendChild(btn);
-    }
-    const offBtn = document.createElement("button");
-    offBtn.type = "button";
-    offBtn.className = "btn activity-btn activity-btn-off";
-    offBtn.textContent = "Turn off";
-    offBtn.disabled = avrRemoteBusy || !ready;
-    offBtn.addEventListener("click", () => {
-      runAvrRemotePowerOff().catch((err) => {
-        if (!avrRemoteHint) return;
-        avrRemoteHint.hidden = false;
-        avrRemoteHint.classList.add("is-error");
-        avrRemoteHint.textContent = err.message;
-      });
-    });
-    avrRemoteActivities.appendChild(offBtn);
-  }
-
-  function renderAvrRemoteVolume(data) {
-    const on = (data.power || "").toLowerCase() === "on";
-    const vol = Number(data.volume);
-    const ready = Boolean(data.reachable) && on && Number.isFinite(vol);
-    if (avrRemoteVolumeSlider) {
-      if (Number.isFinite(vol) && !avrRemoteVolumeDragging) {
-        avrRemoteVolumeSlider.value = String(Math.round(vol));
-        if (avrRemoteVolumeValue) avrRemoteVolumeValue.textContent = String(Math.round(vol));
-      }
-      avrRemoteVolumeSlider.disabled = !ready || avrRemoteBusy;
-    }
-    if (avrRemoteVolumeDown) avrRemoteVolumeDown.disabled = !ready || avrRemoteBusy;
-    if (avrRemoteVolumeUp) avrRemoteVolumeUp.disabled = !ready || avrRemoteBusy;
-  }
-
-  function renderAvrRemoteMute(data) {
-    if (!avrRemoteMute) return;
-    const on = (data.power || "").toLowerCase() === "on";
-    const ready = Boolean(data.reachable) && on;
-    avrRemoteMute.dataset.allow = ready ? "1" : "0";
-    avrRemoteMute.disabled = !ready || avrRemoteBusy;
-    avrRemoteMute.textContent = data.muted ? "Unmute" : "Mute";
-    avrRemoteMute.dataset.muted = data.muted ? "1" : "0";
-  }
-
-  function renderAvrRemote(data) {
-    renderAvrRemoteStatus(data);
-    renderAvrRemoteActivities(data);
-    renderAvrRemoteVolume(data);
-    renderAvrRemoteMute(data);
-    if (avrRemoteHint) {
-      avrRemoteHint.hidden = true;
-      avrRemoteHint.textContent = "";
-      avrRemoteHint.classList.remove("is-error");
-    }
-    if (!data.reachable && avrRemoteHint) {
-      avrRemoteHint.hidden = false;
-      avrRemoteHint.classList.add("is-error");
-      avrRemoteHint.textContent = data.error || "Receiver not reachable";
-    }
-  }
-
-  function queueAvrRemoteVolumeSave(volume) {
-    if (avrRemoteVolumeValue) avrRemoteVolumeValue.textContent = String(volume);
-    clearTimeout(avrRemoteVolumeTimer);
-    avrRemoteVolumeTimer = setTimeout(() => {
-      api("/api/yamaha/volume", {
-        method: "POST",
-        body: JSON.stringify({ volume }),
-      })
-        .then(() => loadAvrRemote())
-        .catch((err) => {
-          if (!avrRemoteHint) return;
-          avrRemoteHint.hidden = false;
-          avrRemoteHint.classList.add("is-error");
-          avrRemoteHint.textContent = err.message;
-        });
-    }, 120);
-  }
-
-  function showAvrRemoteLoadError(err) {
-    const notFound = err && err.status === 404;
-    if (avrRemoteRetry) avrRemoteRetry.hidden = false;
-    if (avrRemoteActivities) avrRemoteActivities.replaceChildren();
-    if (avrRemoteStatus) {
-      avrRemoteStatus.textContent = notFound
-        ? "App needs a refresh"
-        : "Receiver not reachable";
-    }
-    if (avrRemoteHint) {
-      avrRemoteHint.hidden = false;
-      avrRemoteHint.classList.add("is-error");
-      avrRemoteHint.textContent = notFound
-        ? "Reload this page (pull down or close and reopen Coda), then open Living room remote again."
-        : (err && err.message) || "Receiver not reachable";
-    }
-    renderAvrRemoteVolume({ reachable: false, power: "standby" });
-    renderAvrRemoteMute({ reachable: false, power: "standby", muted: false });
-  }
-
-  async function loadAvrRemote() {
-    if (avrRemoteRetry) avrRemoteRetry.hidden = true;
-    try {
-      const data = await api("/api/yamaha/remote");
-      renderAvrRemote(data);
-    } catch (err) {
-      showAvrRemoteLoadError(err);
-      throw err;
-    }
-  }
-
-  async function runAvrRemoteSelect(inputId) {
-    if (avrRemoteBusy) return;
-    setAvrRemoteBusy(true);
-    if (avrRemoteHint) avrRemoteHint.hidden = true;
-    try {
-      await api("/api/yamaha/remote/select", {
-        method: "POST",
-        body: JSON.stringify({ input: inputId }),
-      });
-    } finally {
-      setAvrRemoteBusy(false);
-    }
-    await loadAvrRemote();
-  }
-
-  async function runAvrRemotePowerOff() {
-    if (avrRemoteBusy) return;
-    setAvrRemoteBusy(true);
-    if (avrRemoteHint) avrRemoteHint.hidden = true;
-    try {
-      await api("/api/yamaha/power", {
-        method: "POST",
-        body: JSON.stringify({ on: false }),
-      });
-    } finally {
-      setAvrRemoteBusy(false);
-    }
-    await loadAvrRemote();
-  }
-
-  function renderAvrCustomizeRows(data) {
-    if (!avrCustomizeList) return;
-    avrCustomizeList.replaceChildren();
-    const list = data.all_inputs || [];
-    const cfgInputs = (data.config && data.config.inputs) || {};
-    for (const item of list) {
-      const ov = cfgInputs[item.id] || {};
-      const row = document.createElement("div");
-      row.className = "avr-customize-row";
-      row.dataset.inputId = item.id;
-      const labelVal = ov.label !== undefined && ov.label !== null ? String(ov.label) : "";
-      const volVal = ov.volume !== undefined && ov.volume !== null ? String(ov.volume) : "";
-      const visible = ov.visible !== undefined ? Boolean(ov.visible) : true;
-      row.innerHTML = `
-        <div class="avr-customize-row-head">
-          <span class="avr-customize-receiver-name">${escapeHtml(item.receiver_name || item.id)}</span>
-          <span class="avr-customize-id">${escapeHtml(item.id)}</span>
-        </div>
-        <label class="field avr-customize-label">
-          <span>Button label</span>
-          <input type="text" name="label" value="${escapeHtml(labelVal)}" placeholder="${escapeHtml(item.receiver_name || item.id)}" autocomplete="off" />
-        </label>
-        <label class="field avr-customize-volume">
-          <span>Volume on select</span>
-          <input type="number" name="volume" min="0" max="100" step="1" value="${escapeHtml(volVal)}" placeholder="Leave blank" />
-        </label>
-        <label class="options-check avr-customize-show">
-          <input type="checkbox" name="visible"${visible ? " checked" : ""} />
-          Show on remote
-        </label>
-        <div class="avr-customize-order">
-          <button type="button" class="btn tiny" data-action="avr-move-up" aria-label="Move up">↑</button>
-          <button type="button" class="btn tiny" data-action="avr-move-down" aria-label="Move down">↓</button>
-        </div>
-      `;
-      avrCustomizeList.appendChild(row);
-    }
-  }
-
-  function collectAvrCustomizeConfig() {
-    const rows = avrCustomizeList
-      ? [...avrCustomizeList.querySelectorAll(".avr-customize-row")]
-      : [];
-    const order = [];
-    const inputs = {};
-    for (const row of rows) {
-      const id = row.dataset.inputId;
-      if (!id) continue;
-      order.push(id);
-      const labelEl = row.querySelector('[name="label"]');
-      const volEl = row.querySelector('[name="volume"]');
-      const visEl = row.querySelector('[name="visible"]');
-      const entry = {
-        visible: Boolean(visEl && visEl.checked),
-        label: labelEl ? labelEl.value.trim() : "",
-      };
-      const volRaw = volEl ? volEl.value.trim() : "";
-      if (volRaw !== "") {
-        const vol = Number(volRaw);
-        if (Number.isFinite(vol)) entry.volume = Math.max(0, Math.min(100, Math.round(vol)));
-      }
-      inputs[id] = entry;
-    }
-    return { inputs, order };
-  }
-
-  async function openAvrCustomizeDialog() {
-    if (!avrCustomizeDialog || !avrCustomizeDialog.showModal) return;
-    if (avrCustomizeHint) {
-      avrCustomizeHint.hidden = true;
-      avrCustomizeHint.textContent = "";
-      avrCustomizeHint.classList.remove("is-error");
-    }
-    try {
-      const data = await api("/api/yamaha/remote");
-      renderAvrCustomizeRows(data);
-      avrCustomizeDialog.showModal();
-    } catch (err) {
-      setStatus(err.message, true);
-    }
-  }
-
-  async function saveAvrCustomize() {
-    const body = collectAvrCustomizeConfig();
-    if (avrCustomizeHint) avrCustomizeHint.hidden = true;
-    try {
-      await api("/api/yamaha/remote", {
-        method: "PUT",
-        body: JSON.stringify(body),
-      });
-      if (avrCustomizeDialog) avrCustomizeDialog.close();
-      setStatus("Living room buttons saved");
-    } catch (err) {
-      if (avrCustomizeHint) {
-        avrCustomizeHint.hidden = false;
-        avrCustomizeHint.classList.add("is-error");
-        avrCustomizeHint.textContent = err.message;
-      }
-    }
-  }
-
-  function openAvrRemoteDialog() {
-    if (avrRemoteDialog && avrRemoteDialog.showModal) avrRemoteDialog.showModal();
-    loadAvrRemote().catch(() => {});
-  }
-
-  if (avrRemoteRetry) {
-    avrRemoteRetry.addEventListener("click", () => {
-      loadAvrRemote().catch(() => {});
-    });
-  }
-
-  function renderReceiver(data) {
-    const inputs = data.inputs || [];
-    const current = data.input || "";
-    receiverInput.replaceChildren();
-    if (!data.reachable || !inputs.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.textContent = "Unavailable";
-      receiverInput.appendChild(option);
-      receiverInput.disabled = true;
-      receiverPower.disabled = true;
-      receiverPower.textContent = "Power";
-      renderSoundProgram({ power: "standby", program: "" });
-      renderReceiverVolume({ reachable: false, power: "standby" });
-      receiverHint.hidden = false;
-      receiverHint.classList.add("is-error");
-      receiverHint.textContent = "Receiver not reachable";
-      return;
-    }
-    for (const item of inputs) {
-      const option = document.createElement("option");
-      option.value = item.id;
-      option.textContent = item.name || item.id;
-      receiverInput.appendChild(option);
-    }
-    if (current && ![...receiverInput.options].some((option) => option.value === current)) {
-      const option = document.createElement("option");
-      option.value = current;
-      option.textContent = current;
-      receiverInput.appendChild(option);
-    }
-    receiverInput.value = current;
-    receiverInput.disabled = false;
-    renderReceiverPower(data);
-    renderSoundProgram(data);
-    renderReceiverVolume(data);
-    receiverHint.hidden = true;
-    receiverHint.textContent = "";
-    receiverHint.classList.remove("is-error");
-  }
-
-  async function loadReceiver() {
-    try {
-      const data = await api("/api/yamaha");
-      const target = (data.inputs || []).find((item) => (item.name || "").trim() === "4Stream");
-      const poweredOn = (data.power || "").toLowerCase() === "on";
-      if (poweredOn && target && data.input !== target.id) {
-        renderReceiver(await api("/api/yamaha/input", {
-          method: "POST",
-          body: JSON.stringify({ input: target.id }),
-        }));
-        return;
-      }
-      renderReceiver(data);
-      if (poweredOn && !target) {
-        receiverHint.hidden = false;
-        receiverHint.classList.add("is-error");
-        receiverHint.textContent = "4Stream input was not found";
-      }
-    } catch (err) {
-      receiverInput.disabled = true;
-      receiverPower.disabled = true;
-      renderSoundProgram({ power: "standby", program: "" });
-      renderReceiverVolume({ reachable: false, power: "standby" });
-      receiverHint.hidden = false;
-      receiverHint.classList.add("is-error");
-      receiverHint.textContent = err.message;
-    }
+    Promise.all([loadRcYamaha(), loadRcPioneer()]).catch(() => {});
   }
 
   const themeButton = $("btn-theme");
@@ -5298,54 +5193,23 @@
     });
   }
 
-  const btnAvrRemote = $("btn-avr-remote");
-  if (btnAvrRemote) {
-    btnAvrRemote.addEventListener("click", () => {
+  const btnReceiverControls = $("btn-receiver-controls");
+  if (btnReceiverControls) {
+    btnReceiverControls.addEventListener("click", () => {
       closeOptionsMenu();
-      openAvrRemoteDialog();
+      openReceiverControlsDialog();
     });
   }
 
-  const btnPioneerReceiver = $("btn-pioneer-receiver");
-  if (btnPioneerReceiver) {
-    btnPioneerReceiver.addEventListener("click", () => {
-      closeOptionsMenu();
-      openPioneerDialog();
+  if (rcYamahaRetry) {
+    rcYamahaRetry.addEventListener("click", () => {
+      loadRcYamaha().catch(() => {});
     });
   }
-
-  const btnAvrCustomize = $("btn-avr-customize");
-  if (btnAvrCustomize) {
-    btnAvrCustomize.addEventListener("click", () => {
-      closeOptionsMenu();
-      openAvrCustomizeDialog();
+  if (rcPioneerRetry) {
+    rcPioneerRetry.addEventListener("click", () => {
+      loadRcPioneer().catch(() => {});
     });
-  }
-
-  if (avrCustomizeList) {
-    avrCustomizeList.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-action]");
-      if (!btn || !avrCustomizeList.contains(btn)) return;
-      const row = btn.closest(".avr-customize-row");
-      if (!row) return;
-      const action = btn.dataset.action;
-      if (action === "avr-move-up" && row.previousElementSibling) {
-        avrCustomizeList.insertBefore(row, row.previousElementSibling);
-      } else if (action === "avr-move-down" && row.nextElementSibling) {
-        avrCustomizeList.insertBefore(row.nextElementSibling, row);
-      }
-    });
-  }
-
-  if (avrCustomizeForm) {
-    avrCustomizeForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      saveAvrCustomize();
-    });
-  }
-  const btnAvrCustomizeCancel = $("btn-avr-customize-cancel");
-  if (btnAvrCustomizeCancel && avrCustomizeDialog) {
-    btnAvrCustomizeCancel.addEventListener("click", () => avrCustomizeDialog.close());
   }
 
   $("btn-directions").addEventListener("click", () => {
@@ -5408,156 +5272,149 @@
     closeOptionsMenu();
   });
 
-  receiverPower.addEventListener("click", async () => {
-    const turnOn = receiverPower.dataset.power !== "on";
-    receiverPower.disabled = true;
-    receiverHint.hidden = true;
-    try {
-      renderReceiver(await api("/api/yamaha/power", {
-        method: "POST",
-        body: JSON.stringify({ on: turnOn }),
-      }));
-    } catch (err) {
-      receiverHint.hidden = false;
-      receiverHint.classList.add("is-error");
-      receiverHint.textContent = err.message;
-      receiverPower.disabled = false;
-    }
-  });
-
-  if (pioneerPower) {
-    pioneerPower.addEventListener("click", async () => {
-      const turnOn = pioneerPower.dataset.power !== "on";
-      pioneerPower.disabled = true;
-      if (pioneerHint) pioneerHint.hidden = true;
+  if (rcYamahaOff) {
+    rcYamahaOff.addEventListener("click", async () => {
+      if (rcYamahaOff.disabled || rcYamahaBusy) return;
+      rcYamahaOff.disabled = true;
+      if (rcYamahaHint) rcYamahaHint.hidden = true;
       try {
-        renderPioneer(await api("/api/pioneer/power", {
+        await api(RC_YAMAHA.powerPath, {
           method: "POST",
-          body: JSON.stringify({ on: turnOn }),
-        }));
+          body: JSON.stringify({ on: false }),
+        });
+        await loadRcYamaha();
       } catch (err) {
-        if (pioneerHint) {
-          pioneerHint.hidden = false;
-          pioneerHint.classList.add("is-error");
-          pioneerHint.textContent = err.message;
+        if (rcYamahaHint) {
+          rcYamahaHint.hidden = false;
+          rcYamahaHint.classList.add("is-error");
+          rcYamahaHint.textContent = err.message;
         }
-        pioneerPower.disabled = false;
+        rcYamahaOff.disabled = false;
       }
     });
   }
 
-  if (pioneerVolumeSlider) {
-    const endPioneerDrag = () => {
-      pioneerVolumeDragging = false;
-      commitPioneerVolume();
-    };
-    pioneerVolumeSlider.addEventListener("pointerdown", () => {
-      pioneerVolumeDragging = true;
-      clearTimeout(pioneerVolumeTimer);
+  if (rcPioneerOff) {
+    rcPioneerOff.addEventListener("click", async () => {
+      if (rcPioneerOff.disabled || rcPioneerBusy) return;
+      rcPioneerOff.disabled = true;
+      if (rcPioneerHint) rcPioneerHint.hidden = true;
+      try {
+        await api(RC_PIONEER.powerPath, {
+          method: "POST",
+          body: JSON.stringify({ on: false }),
+        });
+        await loadRcPioneer();
+      } catch (err) {
+        if (rcPioneerHint) {
+          rcPioneerHint.hidden = false;
+          rcPioneerHint.classList.add("is-error");
+          rcPioneerHint.textContent = err.message;
+        }
+        rcPioneerOff.disabled = false;
+      }
     });
-    pioneerVolumeSlider.addEventListener("pointerup", endPioneerDrag);
-    pioneerVolumeSlider.addEventListener("pointercancel", endPioneerDrag);
-    pioneerVolumeSlider.addEventListener("input", pioneerVolumeLabelFromSlider);
   }
-  if (pioneerVolumeDown) pioneerVolumeDown.addEventListener("click", () => nudgePioneerVolume(-1));
-  if (pioneerVolumeUp) pioneerVolumeUp.addEventListener("click", () => nudgePioneerVolume(1));
+
+  if (rcPioneerVolumeSlider) {
+    const endPioneerDrag = () => {
+      rcPioneerVolumeDragging = false;
+      commitRcPioneerVolume();
+    };
+    rcPioneerVolumeSlider.addEventListener("pointerdown", () => {
+      rcPioneerVolumeDragging = true;
+      clearTimeout(rcPioneerVolumeTimer);
+    });
+    rcPioneerVolumeSlider.addEventListener("pointerup", endPioneerDrag);
+    rcPioneerVolumeSlider.addEventListener("pointercancel", endPioneerDrag);
+    rcPioneerVolumeSlider.addEventListener("input", pioneerVolumeLabelFromSlider);
+  }
+  if (rcPioneerVolumeDown) {
+    rcPioneerVolumeDown.addEventListener("click", () => nudgeRcPioneerVolume(-1));
+  }
+  if (rcPioneerVolumeUp) {
+    rcPioneerVolumeUp.addEventListener("click", () => nudgeRcPioneerVolume(1));
+  }
 
   async function selectSoundProgram(program, button) {
     sound2ch.disabled = true;
     sound7ch.disabled = true;
-    receiverHint.hidden = true;
+    if (rcYamahaHint) rcYamahaHint.hidden = true;
     try {
-      renderReceiver(await api("/api/yamaha/program", {
+      await api("/api/yamaha/program", {
         method: "POST",
         body: JSON.stringify({ program }),
-      }));
+      });
+      await loadRcYamaha();
     } catch (err) {
-      receiverHint.hidden = false;
-      receiverHint.classList.add("is-error");
-      receiverHint.textContent = err.message;
+      if (rcYamahaHint) {
+        rcYamahaHint.hidden = false;
+        rcYamahaHint.classList.add("is-error");
+        rcYamahaHint.textContent = err.message;
+      }
       button.disabled = false;
       if (button !== sound2ch) sound2ch.disabled = false;
       if (button !== sound7ch) sound7ch.disabled = false;
     }
   }
 
-  sound2ch.addEventListener("click", () => {
-    if (!sound2ch.classList.contains("is-active")) selectSoundProgram(SOUND_2CH, sound2ch);
-  });
-  sound7ch.addEventListener("click", () => {
-    if (!sound7ch.classList.contains("is-active")) selectSoundProgram(SOUND_7CH, sound7ch);
-  });
+  if (sound2ch) {
+    sound2ch.addEventListener("click", () => {
+      if (!sound2ch.classList.contains("is-active")) selectSoundProgram(SOUND_2CH, sound2ch);
+    });
+  }
+  if (sound7ch) {
+    sound7ch.addEventListener("click", () => {
+      if (!sound7ch.classList.contains("is-active")) selectSoundProgram(SOUND_7CH, sound7ch);
+    });
+  }
 
-  if (receiverVolumeSlider) {
-    receiverVolumeSlider.addEventListener("pointerdown", () => {
-      receiverVolumeDragging = true;
+  if (rcYamahaVolumeSlider) {
+    rcYamahaVolumeSlider.addEventListener("pointerdown", () => {
+      rcYamahaVolumeDragging = true;
     });
-    const endReceiverDrag = () => {
-      receiverVolumeDragging = false;
+    const endYamahaDrag = () => {
+      rcYamahaVolumeDragging = false;
     };
-    receiverVolumeSlider.addEventListener("pointerup", endReceiverDrag);
-    receiverVolumeSlider.addEventListener("pointercancel", endReceiverDrag);
-    receiverVolumeSlider.addEventListener("input", () => {
-      const volume = Number(receiverVolumeSlider.value);
+    rcYamahaVolumeSlider.addEventListener("pointerup", endYamahaDrag);
+    rcYamahaVolumeSlider.addEventListener("pointercancel", endYamahaDrag);
+    rcYamahaVolumeSlider.addEventListener("input", () => {
+      const volume = Number(rcYamahaVolumeSlider.value);
       if (!Number.isFinite(volume)) return;
-      queueReceiverVolumeSave(volume);
+      queueRcYamahaVolumeSave(volume);
     });
   }
-  function nudgeReceiverVolume(delta) {
-    if (!receiverVolumeSlider || receiverVolumeSlider.disabled) return;
-    const next = Math.max(0, Math.min(100, Math.round(Number(receiverVolumeSlider.value) + delta)));
-    receiverVolumeSlider.value = String(next);
-    queueReceiverVolumeSave(next);
+  function nudgeRcYamahaVolume(delta) {
+    if (!rcYamahaVolumeSlider || rcYamahaVolumeSlider.disabled) return;
+    const next = Math.max(0, Math.min(100, Math.round(Number(rcYamahaVolumeSlider.value) + delta)));
+    rcYamahaVolumeSlider.value = String(next);
+    queueRcYamahaVolumeSave(next);
   }
-  if (receiverVolumeDown) receiverVolumeDown.addEventListener("click", () => nudgeReceiverVolume(-1));
-  if (receiverVolumeUp) receiverVolumeUp.addEventListener("click", () => nudgeReceiverVolume(1));
-
-  if (avrRemoteVolumeSlider) {
-    avrRemoteVolumeSlider.addEventListener("pointerdown", () => {
-      avrRemoteVolumeDragging = true;
-    });
-    const endAvrRemoteDrag = () => {
-      avrRemoteVolumeDragging = false;
-    };
-    avrRemoteVolumeSlider.addEventListener("pointerup", endAvrRemoteDrag);
-    avrRemoteVolumeSlider.addEventListener("pointercancel", endAvrRemoteDrag);
-    avrRemoteVolumeSlider.addEventListener("input", () => {
-      const volume = Number(avrRemoteVolumeSlider.value);
-      if (!Number.isFinite(volume)) return;
-      queueAvrRemoteVolumeSave(volume);
-    });
+  if (rcYamahaVolumeDown) {
+    rcYamahaVolumeDown.addEventListener("click", () => nudgeRcYamahaVolume(-1));
   }
-  function nudgeAvrRemoteVolume(delta) {
-    if (!avrRemoteVolumeSlider || avrRemoteVolumeSlider.disabled) return;
-    const next = Math.max(0, Math.min(100, Math.round(Number(avrRemoteVolumeSlider.value) + delta)));
-    avrRemoteVolumeSlider.value = String(next);
-    queueAvrRemoteVolumeSave(next);
+  if (rcYamahaVolumeUp) {
+    rcYamahaVolumeUp.addEventListener("click", () => nudgeRcYamahaVolume(1));
   }
-  if (avrRemoteVolumeDown) {
-    avrRemoteVolumeDown.addEventListener("click", () => nudgeAvrRemoteVolume(-1));
-  }
-  if (avrRemoteVolumeUp) {
-    avrRemoteVolumeUp.addEventListener("click", () => nudgeAvrRemoteVolume(1));
-  }
-  if (avrRemoteMute) {
-    avrRemoteMute.addEventListener("click", async () => {
-      if (avrRemoteMute.disabled || avrRemoteBusy) return;
-      const turnOn = avrRemoteMute.dataset.muted !== "1";
-      avrRemoteMute.disabled = true;
-      if (avrRemoteHint) avrRemoteHint.hidden = true;
+  if (rcYamahaMute) {
+    rcYamahaMute.addEventListener("click", async () => {
+      if (rcYamahaMute.disabled || rcYamahaBusy) return;
+      const turnOn = rcYamahaMute.dataset.muted !== "1";
+      rcYamahaMute.disabled = true;
+      if (rcYamahaHint) rcYamahaHint.hidden = true;
       try {
-        await api("/api/yamaha/mute", {
+        await api(RC_YAMAHA.mutePath, {
           method: "POST",
           body: JSON.stringify({ on: turnOn }),
         });
-        await loadAvrRemote();
+        await loadRcYamaha();
       } catch (err) {
-        if (avrRemoteHint) {
-          avrRemoteHint.hidden = false;
-          avrRemoteHint.classList.add("is-error");
-          avrRemoteHint.textContent = err.message;
+        if (rcYamahaHint) {
+          rcYamahaHint.hidden = false;
+          rcYamahaHint.classList.add("is-error");
+          rcYamahaHint.textContent = err.message;
         }
-        avrRemoteMute.disabled = false;
+        rcYamahaMute.disabled = false;
       }
     });
   }
@@ -5578,32 +5435,12 @@
   if (browserVolumeDown) browserVolumeDown.addEventListener("click", () => nudgeBrowserVolume(-1));
   if (browserVolumeUp) browserVolumeUp.addEventListener("click", () => nudgeBrowserVolume(1));
 
-  receiverInput.addEventListener("change", async () => {
-    const code = receiverInput.value;
-    if (!code) return;
-    receiverInput.disabled = true;
-    receiverHint.hidden = true;
-    try {
-      renderReceiver(await api("/api/yamaha/input", {
-        method: "POST",
-        body: JSON.stringify({ input: code }),
-      }));
-      closeOptionsMenu();
-    } catch (err) {
-      receiverHint.hidden = false;
-      receiverHint.classList.add("is-error");
-      receiverHint.textContent = err.message;
-      receiverInput.disabled = false;
-    }
-  });
-
   const savedOutput = localStorage.getItem(OUTPUT_STORAGE_KEY);
   outputSelect.value = savedOutput === "up2stream" ? "up2stream" : "browser";
   lastOutput = outputSelect.value;
   syncOutputUi();
   initSourceTabs();
   loadPlayerConfig();
-  loadReceiver();
 
   renderColumnsPanel();
   applyColumnVisibility();

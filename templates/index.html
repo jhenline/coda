@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=75" />
+  <link rel="stylesheet" href="/static/app.css?v=78" />
 </head>
 <body>
   <div class="page">
@@ -38,9 +38,7 @@
         <div class="options-panel">
           <section class="options-section">
             <span class="options-section-label">Living room</span>
-            <button type="button" class="btn ghost" id="btn-avr-remote">Living room remote</button>
-            <button type="button" class="btn ghost" id="btn-pioneer-receiver">Pioneer receiver</button>
-            <button type="button" class="btn ghost" id="btn-avr-customize">Customize living room buttons</button>
+            <button type="button" class="btn ghost" id="btn-receiver-controls">Receiver Controls</button>
           </section>
           <section class="options-section">
             <span class="options-section-label">Library</span>
@@ -366,89 +364,53 @@
     </form>
   </dialog>
 
-  <dialog id="avr-remote-dialog" class="avr-remote-dialog">
-    <form method="dialog" class="avr-remote-form">
-      <h2>Living room remote</h2>
-      <p class="avr-remote-status" id="avr-remote-status" aria-live="polite">Loading…</p>
-      <div class="avr-remote-activities" id="avr-remote-activities" role="group" aria-label="Choose what to watch or play"></div>
-      <div class="avr-remote-volume receiver-volume" id="avr-remote-volume">
-        <span class="group-volume-label">Volume</span>
-        <button type="button" class="volume-nudge" id="avr-remote-volume-down" aria-label="Quieter" disabled>−</button>
-        <input type="range" id="avr-remote-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Receiver volume" disabled />
-        <button type="button" class="volume-nudge" id="avr-remote-volume-up" aria-label="Louder" disabled>+</button>
-        <span class="device-vol" id="avr-remote-volume-value">0</span>
-      </div>
-      <button type="button" class="btn ghost avr-remote-mute" id="btn-avr-remote-mute" disabled>Mute</button>
-      <button type="button" class="btn ghost" id="btn-avr-remote-retry" hidden>Try again</button>
-      <span class="output-hint" id="avr-remote-hint" hidden></span>
-      <div class="dialog-actions">
-        <button type="submit" class="btn ghost">Close</button>
-      </div>
-    </form>
-  </dialog>
+  <dialog id="receiver-controls-dialog" class="receiver-controls-dialog">
+    <form method="dialog" class="receiver-controls-form">
+      <h2>Receiver Controls</h2>
 
-  <dialog id="avr-customize-dialog" class="avr-customize-dialog">
-    <form id="avr-customize-form" method="dialog">
-      <h2>Customize living room buttons</h2>
-      <p class="output-hint">Button labels are stored in Coda only. Receiver input names are shown as hints.</p>
-      <div class="avr-customize-list" id="avr-customize-list"></div>
-      <span class="output-hint" id="avr-customize-hint" hidden></span>
-      <div class="dialog-actions">
-        <button type="submit" class="btn primary" id="btn-avr-customize-save">Save</button>
-        <button type="button" class="btn ghost" id="btn-avr-customize-cancel">Cancel</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="receiver-dialog" class="receiver-dialog">
-    <form method="dialog">
-      <h2>Yamaha receiver</h2>
-      <button type="button" class="btn ghost" id="btn-receiver-power" disabled title="Turn the Yamaha main zone on or put it in standby">Power</button>
-      <div class="receiver-volume" id="receiver-volume">
-        <span class="group-volume-label">Volume</span>
-        <button type="button" class="volume-nudge" id="receiver-volume-down" aria-label="Quieter" disabled>−</button>
-        <input type="range" id="receiver-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Receiver volume" disabled />
-        <button type="button" class="volume-nudge" id="receiver-volume-up" aria-label="Louder" disabled>+</button>
-        <span class="device-vol" id="receiver-volume-value">0</span>
-      </div>
-      <label class="field">
-        <span>Input</span>
-        <select id="receiver-input" title="Yamaha RX-V673 input" disabled>
-          <option value="">Loading…</option>
-        </select>
-      </label>
-      <div class="sound-toggle" role="group" aria-label="Sound program">
-        <button type="button" class="btn tiny" id="btn-sound-2ch" disabled>2 Channel Stereo</button>
-        <button type="button" class="btn tiny" id="btn-sound-7ch" disabled>7 Channel Stereo</button>
-      </div>
-      <span class="output-hint" id="receiver-hint" hidden></span>
-      <div class="dialog-actions">
-        <button type="submit" class="btn ghost">Close</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="pioneer-dialog" class="receiver-dialog pioneer-dialog">
-    <form method="dialog">
-      <h2>Pioneer receiver</h2>
-      <p class="pioneer-status" id="pioneer-status" aria-live="polite"></p>
-      <button type="button" class="btn ghost" id="btn-pioneer-power" disabled title="Turn the Pioneer on or off">Power</button>
-      <div class="receiver-volume pioneer-volume-block" id="pioneer-volume">
-        <span class="group-volume-label">Volume</span>
-        <button type="button" class="volume-nudge" id="pioneer-volume-down" aria-label="Quieter" disabled>−</button>
-        <input type="range" id="pioneer-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Receiver volume" disabled />
-        <button type="button" class="volume-nudge" id="pioneer-volume-up" aria-label="Louder" disabled>+</button>
-        <span class="device-vol" id="pioneer-volume-value" title="0–100 slider; dB ≈ receiver raw − 81">0</span>
-        <div class="pioneer-vol-scale" aria-hidden="true">
-          <span id="pioneer-vol-scale-min">0 · −80.0 dB</span>
-          <span id="pioneer-vol-scale-max">100 · 0.0 dB</span>
+      <section class="receiver-controls-section" id="rc-section-yamaha" data-receiver="yamaha">
+        <h3 class="receiver-controls-section-title">Yamaha RX-V673</h3>
+        <p class="avr-remote-status" id="rc-yamaha-status" aria-live="polite">Loading…</p>
+        <div class="avr-remote-activities receiver-source-grid" id="rc-yamaha-grid" role="group" aria-label="Yamaha sources"></div>
+        <div class="receiver-hidden-inputs" id="rc-yamaha-hidden" hidden></div>
+        <div class="sound-toggle" role="group" aria-label="Sound program">
+          <button type="button" class="btn tiny" id="btn-sound-2ch" disabled>2 Channel Stereo</button>
+          <button type="button" class="btn tiny" id="btn-sound-7ch" disabled>7 Channel Stereo</button>
         </div>
-      </div>
-      <div class="pioneer-inputs-wrap">
-        <span class="group-volume-label">Input</span>
-        <div class="pioneer-inputs" id="pioneer-inputs" role="group" aria-label="Pioneer input"></div>
-      </div>
-      <span class="output-hint" id="pioneer-hint" hidden></span>
+        <div class="receiver-volume" id="rc-yamaha-volume">
+          <span class="group-volume-label">Volume</span>
+          <button type="button" class="volume-nudge" id="rc-yamaha-volume-down" aria-label="Quieter" disabled>−</button>
+          <input type="range" id="rc-yamaha-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Yamaha volume" disabled />
+          <button type="button" class="volume-nudge" id="rc-yamaha-volume-up" aria-label="Louder" disabled>+</button>
+          <span class="device-vol" id="rc-yamaha-volume-value">0</span>
+        </div>
+        <button type="button" class="btn ghost avr-remote-mute" id="rc-yamaha-mute" disabled>Mute</button>
+        <button type="button" class="btn ghost" id="rc-yamaha-off" disabled>Turn off Yamaha</button>
+        <button type="button" class="btn ghost" id="rc-yamaha-retry" hidden>Try again</button>
+        <span class="output-hint" id="rc-yamaha-hint" hidden></span>
+      </section>
+
+      <section class="receiver-controls-section" id="rc-section-pioneer" data-receiver="pioneer">
+        <h3 class="receiver-controls-section-title">Pioneer VSX-01TXH</h3>
+        <p class="avr-remote-status" id="rc-pioneer-status" aria-live="polite">Loading…</p>
+        <div class="avr-remote-activities receiver-source-grid" id="rc-pioneer-grid" role="group" aria-label="Pioneer sources"></div>
+        <div class="receiver-hidden-inputs" id="rc-pioneer-hidden" hidden></div>
+        <div class="receiver-volume pioneer-volume-block" id="rc-pioneer-volume">
+          <span class="group-volume-label">Volume</span>
+          <button type="button" class="volume-nudge" id="rc-pioneer-volume-down" aria-label="Quieter" disabled>−</button>
+          <input type="range" id="rc-pioneer-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Pioneer volume" disabled />
+          <button type="button" class="volume-nudge" id="rc-pioneer-volume-up" aria-label="Louder" disabled>+</button>
+          <span class="device-vol" id="rc-pioneer-volume-value" title="0–100 slider; dB ≈ receiver raw − 81">0</span>
+          <div class="pioneer-vol-scale" aria-hidden="true">
+            <span id="rc-pioneer-vol-scale-min">0 · −80.0 dB</span>
+            <span id="rc-pioneer-vol-scale-max">100 · 0.0 dB</span>
+          </div>
+        </div>
+        <button type="button" class="btn ghost" id="rc-pioneer-off" disabled>Turn off Pioneer</button>
+        <button type="button" class="btn ghost" id="rc-pioneer-retry" hidden>Try again</button>
+        <span class="output-hint" id="rc-pioneer-hint" hidden></span>
+      </section>
+
       <div class="dialog-actions">
         <button type="submit" class="btn ghost">Close</button>
       </div>
@@ -622,6 +584,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=119"></script>
+  <script src="/static/app.js?v=123"></script>
 </body>
 </html>

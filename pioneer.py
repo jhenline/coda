@@ -11,11 +11,15 @@ Input select: ``NNFN`` (e.g. ``04FN`` DVD); query ``?F`` → ``FN04``.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import socket
 import threading
 import time
+
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+_REMOTE_FILE = os.path.join(_ROOT, "pioneer_remote.json")
 
 HOST = os.environ.get("PIONEER_HOST", "192.168.1.137")
 PORT = int(os.environ.get("PIONEER_PORT", "23"))
@@ -295,4 +299,152 @@ def nudge_volume(delta: int) -> dict:
     if st.get("volume") is None:
         raise PioneerError("Pioneer receiver did not report volume")
     return st
+
+
+def _default_remote_config() -> dict:
+    order = [code for code, _ in PIONEER_INPUTS]
+    return {"inputs": {}, "order": order}
+
+
+def load_remote_config() -> dict:
+    """Button overrides (labels, visibility, default volume, order)."""
+    if not os.path.isfile(_REMOTE_FILE):
+        return _default_remote_config()
+    try:
+        with open(_REMOTE_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except OSError as exc:
+        raise PioneerError(f"Remote config not readable: {_REMOTE_FILE}") from exc
+    except json.JSONDecodeError as exc:
+        raise PioneerError(f"Remote config is invalid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise PioneerError("Remote config must be a JSON object")
+    inputs = data.get("inputs")
+    order = data.get("order")
+    if inputs is not None and not isinstance(inputs, dict):
+        raise PioneerError("Remote config inputs must be an object")
+    if order is not None and not isinstance(order, list):
+        raise PioneerError("Remote config order must be an array")
+    return {
+        "inputs": inputs if isinstance(inputs, dict) else {},
+        "order": [str(x) for x in order] if isinstance(order, list) else [],
+    }
+
+
+def save_remote_config(cfg: dict) -> None:
+    inputs = cfg.get("inputs")
+    order = cfg.get("order")
+    if not isinstance(inputs, dict):
+        raise ValueError("inputs must be an object")
+    if not isinstance(order, list):
+        raise ValueError("order must be an array")
+    payload = {
+        "inputs": inputs,
+        "order": [str(x) for x in order],
+    }
+    tmp = _REMOTE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2)
+        fh.write("\n")
+    os.replace(tmp, _REMOTE_FILE)
+
+
+def _norm_input_id(code: str | None) -> str:
+    if not code:
+        return ""
+    digits = re.sub(r"\D", "", code)
+    if not digits:
+        return ""
+    return digits.zfill(2)[-2:]
+
+
+def _merge_remote_layout(state: dict, cfg: dict) -> dict:
+    overrides = cfg.get("inputs") or {}
+    order: list[str] = list(cfg.get("order") or [])
+    current = _norm_input_id(state.get("input"))
+    all_inputs: list[dict] = []
+    for code, default_label in PIONEER_INPUTS:
+        iid = _norm_input_id(code)
+        ov = overrides.get(iid) if isinstance(overrides.get(iid), dict) else {}
+        if overrides.get(code) and not ov:
+            ov = overrides.get(code) if isinstance(overrides.get(code), dict) else {}
+        receiver_name = default_label
+        custom_label = (ov.get("label") or "").strip()
+        label = custom_label or receiver_name
+        visible = ov.get("visible") if "visible" in ov else True
+        vol = ov.get("volume")
+        entry = {
+            "id": iid,
+            "receiver_name": receiver_name,
+            "label": label,
+            "visible": bool(visible),
+            "volume": int(vol) if vol is not None else None,
+            "selected": iid == current,
+        }
+        all_inputs.append(entry)
+    if order:
+        rank = {_norm_input_id(iid): idx for idx, iid in enumerate(order)}
+
+        def sort_key(item: dict) -> tuple:
+            iid = item["id"]
+            if iid in rank:
+                return (0, rank[iid])
+            return (1, item["label"].lower())
+
+        all_inputs.sort(key=sort_key)
+    visible_buttons = [item for item in all_inputs if item["visible"]]
+    selected_label = None
+    for item in all_inputs:
+        if item["selected"]:
+            selected_label = item["label"]
+            break
+    return {
+        **state,
+        "buttons": visible_buttons,
+        "all_inputs": all_inputs,
+        "input_name": selected_label or state.get("input_label"),
+        "config": {"inputs": overrides, "order": order},
+    }
+
+
+def remote_layout() -> dict:
+    """Merged remote: live status plus button metadata."""
+    cfg = load_remote_config()
+    state = status()
+    return _merge_remote_layout(state, cfg)
+
+
+def remote_layout_from_config(cfg: dict) -> dict:
+    """Merged layout without querying the receiver (unreachable / offline UI)."""
+    state = {
+        "host": HOST,
+        "port": PORT,
+        "reachable": False,
+        "power": None,
+        "volume": None,
+        "volume_raw": None,
+        "volume_db": None,
+        "input": None,
+        "input_label": None,
+    }
+    return _merge_remote_layout(state, cfg)
+
+
+def select_remote_input(input_id: str, volume: int | None = None) -> dict:
+    """Power on, select input, apply optional default volume from arg or config."""
+    code = _norm_input_id(input_id)
+    if not code or code not in _INPUT_LABELS:
+        raise ValueError("Unknown input")
+    cfg = load_remote_config()
+    ov = cfg.get("inputs", {}).get(code, {})
+    if not isinstance(ov, dict):
+        ov = {}
+    vol = volume if volume is not None else ov.get("volume")
+    st = status(wake=False)
+    if (st.get("power") or "").lower() != "on":
+        st = set_power(True)
+    st = set_input(code)
+    if vol is not None:
+        st = set_volume(int(vol))
+    return _merge_remote_layout(st, cfg)
 

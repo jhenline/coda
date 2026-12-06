@@ -1408,46 +1408,119 @@ body::before {
   cursor: pointer;
 }
 
-.receiver-dialog {
-  width: min(28rem, calc(100% - 2rem));
-}
-
-.avr-remote-dialog {
-  width: min(36rem, calc(100% - 1.25rem));
+.receiver-controls-dialog {
+  width: min(40rem, calc(100% - 1.25rem));
   max-width: calc(100% - 1.25rem);
+  max-height: calc(100% - 2rem);
 }
 
-.avr-remote-form {
+.receiver-controls-form {
   display: grid;
   gap: 1rem;
+  max-height: min(88vh, 42rem);
+  overflow: auto;
 }
 
-.pioneer-dialog .pioneer-status {
-  margin: 0 0 0.75rem;
-  font-size: 0.95rem;
+.receiver-controls-section {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem 0 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.receiver-controls-section:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.receiver-controls-section-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.receiver-source-cell {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.receiver-source-cell-head {
+  width: 100%;
+}
+
+.receiver-source-btn-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.receiver-source-main-btn {
+  width: 100%;
+  padding-right: 2.85rem;
+}
+
+.receiver-source-label {
+  display: block;
+  pointer-events: none;
+}
+
+.receiver-source-edit {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 1;
+  min-width: 2.15rem;
+  min-height: 2.15rem;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.receiver-source-edit:disabled {
+  opacity: 0.45;
+}
+
+.receiver-source-settings {
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+}
+
+.receiver-source-settings summary {
+  display: none;
+}
+
+.receiver-source-settings[open] {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+}
+
+.receiver-source-order {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.receiver-hidden-inputs {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.receiver-hidden-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--ink-muted, var(--ink));
 }
 
-.pioneer-inputs-wrap {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.pioneer-inputs {
-  display: grid;
-  gap: 0.4rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@media (min-width: 28rem) {
-  .pioneer-inputs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.pioneer-inputs .btn.is-active {
-  border-color: var(--accent, #6ea8fe);
-  font-weight: 600;
+.receiver-hidden-label {
+  font-size: 0.92rem;
 }
 
 .pioneer-volume-block {
@@ -1484,65 +1557,17 @@ body::before {
   }
 }
 
-.avr-remote-dialog .activity-btn {
+.receiver-controls-dialog .activity-btn {
   min-height: 3.5rem;
   padding: 0.85rem 1rem;
   font-size: 1.25rem;
   font-weight: 600;
   justify-content: center;
-  width: 100%;
 }
 
-.avr-remote-dialog .activity-btn.is-active {
+.receiver-controls-dialog .activity-btn.is-active {
   background: var(--accent-soft);
   border-color: var(--teal);
-}
-
-.avr-remote-dialog .activity-btn-off {
-  grid-column: 1 / -1;
-  margin-top: 0.25rem;
-}
-
-.avr-customize-dialog {
-  width: min(40rem, calc(100% - 1.25rem));
-}
-
-.avr-customize-list {
-  display: grid;
-  gap: 0.85rem;
-  max-height: min(60vh, 28rem);
-  overflow: auto;
-}
-
-.avr-customize-row {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--surface);
-}
-
-.avr-customize-row-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
-  align-items: baseline;
-}
-
-.avr-customize-receiver-name {
-  font-weight: 600;
-}
-
-.avr-customize-id {
-  font-size: 0.85rem;
-  color: var(--ink-muted, var(--ink));
-  opacity: 0.75;
-}
-
-.avr-customize-order {
-  display: flex;
-  gap: 0.35rem;
 }
 
 .avr-remote-mute {
@@ -1552,7 +1577,7 @@ body::before {
 }
 
 @media (pointer: coarse) {
-  .avr-remote-dialog .activity-btn {
+  .receiver-controls-dialog .activity-btn {
     min-height: 4rem;
     font-size: 1.35rem;
   }
