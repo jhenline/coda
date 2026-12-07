@@ -24,6 +24,8 @@
   const playerDock = $("player-dock");
   const sourceSection = $("source-section");
   const DOCK_QUERY = "(pointer: coarse), (max-width: 640px)";
+  const WIDGET_QUERY = "(max-width: 24rem) and (pointer: fine)";
+  const widgetIdle = $("widget-idle");
   const player = $("player");
   const nowBox = $("now-box");
   const nowBoxArt = $("now-box-art");
@@ -2720,7 +2722,11 @@
   }
 
   function updateDockSpace() {
-    if (!document.documentElement.classList.contains("player-docked") || !playerDock) {
+    if (
+      !document.documentElement.classList.contains("player-docked")
+      || document.documentElement.classList.contains("player-widget")
+      || !playerDock
+    ) {
       document.documentElement.style.removeProperty("--player-dock-space");
       return;
     }
@@ -2753,10 +2759,20 @@
     applyPlayerDockCollapsed();
   }
 
+  function syncPlayerWidget() {
+    const widgetOn = window.matchMedia(WIDGET_QUERY).matches;
+    document.documentElement.classList.toggle("player-widget", widgetOn);
+    if (widgetIdle) {
+      widgetIdle.hidden = !widgetOn || playerDockVisible();
+    }
+    requestAnimationFrame(updateDockSpace);
+  }
+
   function syncPlayerDock() {
     const docked = window.matchMedia(DOCK_QUERY).matches && playerDockVisible();
     document.documentElement.classList.toggle("player-docked", docked);
     applyPlayerDockCollapsed();
+    syncPlayerWidget();
   }
 
   function placePlayerBar() {
@@ -6821,6 +6837,9 @@
     const mql = window.matchMedia(DOCK_QUERY);
     if (mql.addEventListener) mql.addEventListener("change", sync);
     else mql.addListener(sync);
+    const widgetMql = window.matchMedia(WIDGET_QUERY);
+    if (widgetMql.addEventListener) widgetMql.addEventListener("change", sync);
+    else widgetMql.addListener(sync);
     window.addEventListener("orientationchange", sync);
     const toggleDock = () => setPlayerDockCollapsed(!playerDockCollapsed);
     if (dockToggle) dockToggle.addEventListener("click", toggleDock);

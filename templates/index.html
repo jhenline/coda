@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=82" />
+  <link rel="stylesheet" href="/static/app.css?v=83" />
 </head>
 <body>
   <div class="page">
@@ -151,6 +151,11 @@
       </div>
       <audio id="player" preload="none"></audio>
     </div>
+    </div>
+
+    <div class="widget-idle" id="widget-idle" hidden>
+      <p class="brand">Coda</p>
+      <p class="widget-idle-hint">Nothing playing</p>
     </div>
 
     <section class="source-section" id="source-section">
@@ -623,6 +628,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=129"></script>
+  <script src="/static/app.js?v=130"></script>
 </body>
 </html>

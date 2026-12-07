@@ -3295,3 +3295,148 @@ dialog h2 {
     grid-template-columns: 1fr;
   }
 }
+
+/* Narrow desktop window: sidecar player (JS: html.player-widget) */
+html.player-widget .hero,
+html.player-widget .source-section,
+html.player-widget .output-bar,
+html.player-widget .status {
+  display: none !important;
+}
+
+html.player-widget .page {
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  --page-pad-bottom: 1rem;
+}
+
+.widget-idle {
+  display: none;
+}
+
+html.player-widget .widget-idle:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+
+html.player-widget .widget-idle[hidden] {
+  display: none !important;
+}
+
+.widget-idle-hint {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+html.player-widget .player-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex-shrink: 0;
+  width: 100%;
+}
+
+html.player-widget.player-docked .player-dock {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  margin: 0;
+  padding-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+}
+
+html.player-widget.player-docked .now-box,
+html.player-widget.player-docked .player-bar {
+  box-shadow: var(--shadow);
+}
+
+html.player-widget .now-box-collapse,
+html.player-widget .player-dock-toggle {
+  display: none !important;
+}
+
+html.player-widget.player-dock-collapsed .player-dock {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+html.player-widget.player-dock-collapsed .now-box,
+html.player-widget.player-dock-collapsed .player-bar {
+  flex: unset;
+  min-width: 0;
+  padding: inherit;
+}
+
+html.player-widget.player-dock-collapsed .now-box-main {
+  display: flex;
+}
+
+html.player-widget.player-dock-collapsed .now-box-kicker-row {
+  display: flex !important;
+}
+
+html.player-widget.player-dock-collapsed .now-box-kicker,
+html.player-widget.player-dock-collapsed .now-box-lookup,
+html.player-widget.player-dock-collapsed .now-box-info {
+  display: revert !important;
+}
+
+html.player-widget.player-dock-collapsed .now-box-album:not([hidden]),
+html.player-widget.player-dock-collapsed .now-box-year:not([hidden]),
+html.player-widget.player-dock-collapsed .now-box-artist:not([hidden]) {
+  display: block !important;
+}
+
+html.player-widget.player-dock-collapsed .now-box-own:not([hidden]),
+html.player-widget.player-dock-collapsed .now-box-own-actions:not([hidden]) {
+  display: revert !important;
+}
+
+html.player-widget.player-dock-collapsed .player-scrub {
+  display: grid !important;
+}
+
+html.player-widget.player-dock-collapsed .queue-panel:not([hidden]) {
+  display: revert !important;
+}
+
+html.player-widget.player-dock-collapsed .now-box-copy {
+  display: grid;
+  align-items: unset;
+  gap: 0.15rem;
+}
+
+html.player-widget.player-dock-collapsed .now-box-title {
+  flex: unset;
+  font-size: inherit;
+}
+
+html.player-widget.player-dock-collapsed .now-box-art .art {
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+html.player-widget.player-dock-collapsed .player-top,
+html.player-widget.player-dock-collapsed .player-controls {
+  flex-wrap: wrap;
+}
