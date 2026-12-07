@@ -48,6 +48,28 @@ PIONEER_INPUTS: tuple[tuple[str, str], ...] = (
 _INPUT_LABELS = {code: label for code, label in PIONEER_INPUTS}
 
 _lock = threading.Lock()
+
+# Any serial traffic while the VSX-01TXH is in standby (even a bare ``?P``)
+# powers the main zone back on. After Coda sends ``PF`` we therefore stop
+# talking to the receiver and report Standby from this flag until Coda powers
+# it on again. Persisted so a restart does not wake the receiver with a query.
+_STANDBY_FILE = os.path.join(_ROOT, "cache", "pioneer_standby")
+
+
+def _standby_assumed() -> bool:
+    return os.path.isfile(_STANDBY_FILE)
+
+
+def _set_standby_assumed(on: bool) -> None:
+    try:
+        if on:
+            os.makedirs(os.path.dirname(_STANDBY_FILE), exist_ok=True)
+            with open(_STANDBY_FILE, "w", encoding="utf-8") as fh:
+                fh.write(f"{time.time():.0f}\n")
+        elif os.path.isfile(_STANDBY_FILE):
+            os.remove(_STANDBY_FILE)
+    except OSError:
+        pass
 _last_io_at = 0.0
 WAKE_COOLDOWN_SECS = 20.0
 
@@ -205,10 +227,29 @@ def status(*, wake: bool = False) -> dict:
 
     No wake CR by default: on the VSX-01TXH a bare CR while in standby powers the
     main zone back on, so a status refresh right after ``PF`` undid the power-off.
+    Once Coda has powered it off, no query is sent at all (see ``_standby_assumed``).
     """
+    if _standby_assumed():
+        return _standby_status()
     with _lock:
         data = _exchange(list(_STATUS_POLL), wake=wake)
     return _status_from_data(data)
+
+
+def _standby_status() -> dict:
+    return {
+        "host": HOST,
+        "port": PORT,
+        "reachable": True,
+        "power": "Standby",
+        "power_assumed": True,
+        "volume": None,
+        "volume_raw": None,
+        "volume_db": None,
+        "input": None,
+        "input_label": None,
+        "inputs": inputs_catalog(),
+    }
 
 
 def _ensure_main_zone_on(*, wake: bool = False) -> None:
@@ -226,11 +267,13 @@ def _ensure_main_zone_on(*, wake: bool = False) -> None:
 def set_power(on: bool) -> dict:
     with _lock:
         if on:
+            _set_standby_assumed(False)
             _exchange(["PO\r"], wake=True)
             time.sleep(PO_GAP)
             data = _exchange(["PO\r", *_STATUS_POLL], wake=False)
         else:
             data = _exchange(["PF\r"], wake=False)
+            _set_standby_assumed(True)
             time.sleep(0.2)
     base = {
         "host": HOST,
@@ -241,18 +284,7 @@ def set_power(on: bool) -> dict:
         if not _pwr_on(data):
             raise PioneerError("Pioneer receiver did not power on")
         return {**base, **_status_from_data(data)}
-    if _pwr_off(data):
-        pass
-    return {
-        **base,
-        "power": "Standby",
-        "volume": None,
-        "volume_raw": None,
-        "volume_db": None,
-        "input": None,
-        "input_label": None,
-        "inputs": inputs_catalog(),
-    }
+    return _standby_status()
 
 
 def set_input(input_id: str) -> dict:
