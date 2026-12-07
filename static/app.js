@@ -4957,6 +4957,14 @@
 
   const RC_FOLD_MIN = 3;
 
+  /** Yamaha inputs renamed on the receiver itself (e.g. AV3 → "PS3") are real devices, not defaults. */
+  function rcRenamedOnReceiver(section, item) {
+    if (section.kind !== "yamaha") return false;
+    const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const name = norm(item.receiver_name);
+    return Boolean(name) && name !== norm(item.id);
+  }
+
   function rcMoreStorageKey(section) {
     return `coda.rc.moreOpen.${section.kind}`;
   }
@@ -5035,7 +5043,8 @@
       cell.className = "receiver-source-cell";
       cell.dataset.inputId = item.id;
       const hasCustomLabel = Boolean(rcOverrideForItem(item, cfgInputs).labelVal.trim());
-      cell.dataset.rcPrimary = hasCustomLabel || item.selected ? "1" : "0";
+      cell.dataset.rcPrimary =
+        hasCustomLabel || item.selected || rcRenamedOnReceiver(section, item) ? "1" : "0";
       const head = document.createElement("div");
       head.className = "receiver-source-cell-head";
       const handle = createRcReorderHandle(item.label);

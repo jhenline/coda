@@ -1737,6 +1737,14 @@ body::before {
   color: var(--on-accent);
 }
 
+/* Receiver off: show the last-used input as an outline, not as "playing". */
+.rc-card:not([data-state="on"]):not([data-state="muted"]) .activity-btn.is-active {
+  background: transparent;
+  border-color: var(--teal);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+
 .rc-sources > .receiver-source-cell.is-folded {
   display: none;
 }
