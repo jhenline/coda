@@ -12,15 +12,15 @@
       "program": "2ch Stereo"
     },
     {
-      "id": "tape",
-      "label": "Tape",
+      "id": "scene-2",
+      "label": "CD Tascam 1",
       "yamaha": {
-        "input": "AUDIO2"
+        "input": "AV2"
       },
       "pioneer": {
-        "input": "03"
+        "input": "16"
       },
-      "program": "2ch Stereo"
+      "program": "7ch Stereo"
     },
     {
       "id": "scene",
@@ -34,21 +34,21 @@
       "program": "2ch Stereo"
     },
     {
-      "id": "scene-2",
-      "label": "CD Tascam 1",
+      "id": "tape",
+      "label": "Tape",
       "yamaha": {
-        "input": "AV2"
+        "input": "AUDIO2"
       },
       "pioneer": {
-        "input": "16"
+        "input": "03"
       },
-      "program": "7ch Stereo"
+      "program": "2ch Stereo"
     }
   ],
   "order": [
     "up2stream",
-    "tape",
+    "scene-2",
     "scene",
-    "scene-2"
+    "tape"
   ]
 }

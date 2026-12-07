@@ -109,7 +109,7 @@ When a house location marked **Attached to Yamaha receiver** is selected, or hou
 
 **Options → Receiver Controls** opens one dialog for the **Yamaha RX-V673** (living room) and **Pioneer VSX-01TXH**. Each section has large source buttons, volume, and **Turn off**. The Yamaha section also has mute and **2ch / 7ch** sound program.
 
-Tap a source to power on and select that input, optionally applying a **volume on select** you configure per button. Use the **✎** control next to a button to rename it (labels stored in Coda only), set default volume, show or hide it on the remote, reorder with ↑/↓, and **Save**. Hidden Yamaha/Pioneer inputs appear in a **Hidden inputs** list below the grid.
+Tap a source to power on and select that input, optionally applying a **volume on select** you configure per button. Use the **✎** control next to a button to rename it (labels stored in Coda only), set default volume, show or hide it on the remote, and **Save**. Use **Reorder** above each grid (Scenes, Yamaha, Pioneer) to drag buttons by the **⋮⋮** handle, then **Save order** or **Cancel**. Hidden Yamaha/Pioneer inputs appear in a **Hidden inputs** list below the grid.
 
 Yamaha layout is saved in `yamaha_remote.json`; Pioneer layout in `pioneer_remote.json`. **Scenes** at the top of the dialog are saved in `receiver_scenes.json`. Use **+ New scene** to add one, **✎** to change label, Yamaha and Pioneer inputs, and **2ch / 7ch** sound mode. You can still edit those JSON files by hand; restart Coda after JSON or Python changes (production uvicorn has no `--reload`).
 

@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=80" />
+  <link rel="stylesheet" href="/static/app.css?v=82" />
 </head>
 <body>
   <div class="page">
@@ -371,14 +371,34 @@
       <details class="receiver-scenes-accordion" id="rc-section-scenes">
         <summary class="receiver-scenes-summary">Scenes</summary>
         <div class="receiver-scenes-body">
+          <div class="receiver-section-toolbar">
+            <button type="button" class="btn tiny ghost receiver-scene-add" id="rc-scene-add">+ New scene</button>
+            <button type="button" class="btn tiny ghost receiver-reorder-toggle" id="rc-scenes-reorder-toggle" aria-pressed="false" hidden>Reorder</button>
+          </div>
+          <div class="receiver-reorder-bar" id="rc-scenes-reorder-bar" hidden>
+            <span class="output-hint receiver-reorder-hint">Drag to change order, then Save.</span>
+            <div class="receiver-reorder-actions">
+              <button type="button" class="btn tiny primary" id="rc-scenes-reorder-save">Save order</button>
+              <button type="button" class="btn tiny ghost" id="rc-scenes-reorder-cancel">Cancel</button>
+            </div>
+          </div>
           <div class="avr-remote-activities receiver-scenes-grid" id="rc-scenes-grid" role="group" aria-label="Scenes"></div>
-          <button type="button" class="btn tiny ghost receiver-scene-add" id="rc-scene-add">+ New scene</button>
           <span class="output-hint" id="rc-scenes-hint" hidden></span>
         </div>
       </details>
 
       <section class="receiver-controls-section" id="rc-section-yamaha" data-receiver="yamaha">
-        <h3 class="receiver-controls-section-title">Yamaha RX-V673</h3>
+        <div class="receiver-section-heading">
+          <h3 class="receiver-controls-section-title">Yamaha RX-V673</h3>
+          <button type="button" class="btn tiny ghost receiver-reorder-toggle" id="rc-yamaha-reorder-toggle" aria-pressed="false" hidden>Reorder</button>
+        </div>
+        <div class="receiver-reorder-bar" id="rc-yamaha-reorder-bar" hidden>
+          <span class="output-hint receiver-reorder-hint">Drag to change order, then Save.</span>
+          <div class="receiver-reorder-actions">
+            <button type="button" class="btn tiny primary" id="rc-yamaha-reorder-save">Save order</button>
+            <button type="button" class="btn tiny ghost" id="rc-yamaha-reorder-cancel">Cancel</button>
+          </div>
+        </div>
         <p class="avr-remote-status" id="rc-yamaha-status" aria-live="polite">Loading…</p>
         <div class="avr-remote-activities receiver-source-grid" id="rc-yamaha-grid" role="group" aria-label="Yamaha sources"></div>
         <div class="receiver-hidden-inputs" id="rc-yamaha-hidden" hidden></div>
@@ -400,7 +420,17 @@
       </section>
 
       <section class="receiver-controls-section" id="rc-section-pioneer" data-receiver="pioneer">
-        <h3 class="receiver-controls-section-title">Pioneer VSX-01TXH</h3>
+        <div class="receiver-section-heading">
+          <h3 class="receiver-controls-section-title">Pioneer VSX-01TXH</h3>
+          <button type="button" class="btn tiny ghost receiver-reorder-toggle" id="rc-pioneer-reorder-toggle" aria-pressed="false" hidden>Reorder</button>
+        </div>
+        <div class="receiver-reorder-bar" id="rc-pioneer-reorder-bar" hidden>
+          <span class="output-hint receiver-reorder-hint">Drag to change order, then Save.</span>
+          <div class="receiver-reorder-actions">
+            <button type="button" class="btn tiny primary" id="rc-pioneer-reorder-save">Save order</button>
+            <button type="button" class="btn tiny ghost" id="rc-pioneer-reorder-cancel">Cancel</button>
+          </div>
+        </div>
         <p class="avr-remote-status" id="rc-pioneer-status" aria-live="polite">Loading…</p>
         <div class="avr-remote-activities receiver-source-grid" id="rc-pioneer-grid" role="group" aria-label="Pioneer sources"></div>
         <div class="receiver-hidden-inputs" id="rc-pioneer-hidden" hidden></div>
@@ -593,6 +623,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=128"></script>
+  <script src="/static/app.js?v=129"></script>
 </body>
 </html>

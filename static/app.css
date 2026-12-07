@@ -1508,6 +1508,9 @@ body::before {
 }
 
 .receiver-source-cell-head {
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
   width: 100%;
 }
 
@@ -1565,9 +1568,103 @@ body::before {
   background: var(--surface);
 }
 
-.receiver-source-order {
+.receiver-section-toolbar,
+.receiver-section-heading {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  justify-content: space-between;
+}
+
+.receiver-section-heading .receiver-controls-section-title {
+  margin: 0;
+}
+
+.receiver-reorder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  justify-content: space-between;
+  padding: 0.45rem 0.55rem;
+  margin-bottom: 0.5rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-2);
+}
+
+.receiver-reorder-bar[hidden] {
+  display: none !important;
+}
+
+.receiver-reorder-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.receiver-reorder-hint {
+  margin: 0;
+}
+
+.receiver-reorder-handle {
+  display: none;
+  flex: 0 0 auto;
+  align-self: center;
+  min-width: 2.25rem;
+  min-height: 3.5rem;
+  padding: 0.35rem 0.4rem;
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  color: var(--muted);
+  touch-action: none;
+  cursor: grab;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-2);
+}
+
+.receiver-reorder-handle:active {
+  cursor: grabbing;
+}
+
+.is-reorder-mode .receiver-reorder-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.is-reorder-mode .receiver-source-btn-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.is-reorder-mode.receiver-scenes-grid,
+.is-reorder-mode.receiver-source-grid,
+.avr-remote-activities.is-reorder-mode {
+  grid-template-columns: 1fr;
+}
+
+.receiver-source-cell.is-dragging,
+.receiver-scene-cell.is-dragging {
+  opacity: 0.72;
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.is-reorder-mode .receiver-controls-section .sound-toggle,
+.is-reorder-mode .receiver-controls-section .receiver-volume,
+.is-reorder-mode .receiver-controls-section > .btn,
+.is-reorder-mode .receiver-scenes-body > .receiver-section-toolbar .receiver-scene-add {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.is-reorder-mode.receiver-scenes-accordion > .receiver-scenes-body > .receiver-section-toolbar .receiver-reorder-toggle {
+  pointer-events: auto;
+  opacity: 1;
 }
 
 .receiver-hidden-inputs {
