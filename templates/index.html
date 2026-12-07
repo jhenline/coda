@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=83" />
+  <link rel="stylesheet" href="/static/app.css?v=84" />
 </head>
 <body>
   <div class="page">
@@ -371,93 +371,95 @@
 
   <dialog id="receiver-controls-dialog" class="receiver-controls-dialog">
     <form method="dialog" class="receiver-controls-form">
-      <h2>Receiver Controls</h2>
+      <header class="rc-header">
+        <h2>Receiver Controls</h2>
+        <button type="submit" class="rc-icon-btn rc-close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
 
-      <details class="receiver-scenes-accordion" id="rc-section-scenes">
-        <summary class="receiver-scenes-summary">Scenes</summary>
-        <div class="receiver-scenes-body">
-          <div class="receiver-section-toolbar">
-            <button type="button" class="btn tiny ghost receiver-scene-add" id="rc-scene-add">+ New scene</button>
-            <button type="button" class="btn tiny ghost receiver-reorder-toggle" id="rc-scenes-reorder-toggle" aria-pressed="false" hidden>Reorder</button>
+      <section class="rc-scenes" id="rc-section-scenes" aria-labelledby="rc-scenes-title">
+        <div class="rc-scenes-head">
+          <h3 class="rc-eyebrow" id="rc-scenes-title">Scenes</h3>
+          <button type="button" class="btn tiny ghost rc-edit-only" id="rc-scene-add">+ New scene</button>
+        </div>
+        <div class="rc-scenes-grid receiver-scenes-grid" id="rc-scenes-grid" role="group" aria-label="Scenes"></div>
+        <span class="output-hint" id="rc-scenes-hint" hidden></span>
+      </section>
+
+      <div class="rc-cards">
+        <section class="rc-card receiver-controls-section" id="rc-section-yamaha" data-receiver="yamaha" data-state="loading">
+          <div class="rc-card-head">
+            <h3 class="receiver-controls-section-title">Yamaha RX-V673</h3>
+            <span class="rc-pill" id="rc-yamaha-pill"><span class="rc-pill-dot" aria-hidden="true"></span><span class="rc-pill-text">Loading</span></span>
+            <button type="button" class="btn tiny ghost" id="rc-yamaha-retry" hidden>Try again</button>
+            <button type="button" class="rc-icon-btn rc-power" id="rc-yamaha-off" aria-label="Turn off Yamaha" title="Turn off Yamaha" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8" /><path d="M6.3 7.2a8 8 0 1 0 11.4 0" /></svg>
+            </button>
           </div>
-          <div class="receiver-reorder-bar" id="rc-scenes-reorder-bar" hidden>
-            <span class="output-hint receiver-reorder-hint">Drag to change order, then Save.</span>
-            <div class="receiver-reorder-actions">
-              <button type="button" class="btn tiny primary" id="rc-scenes-reorder-save">Save order</button>
-              <button type="button" class="btn tiny ghost" id="rc-scenes-reorder-cancel">Cancel</button>
+          <p class="avr-remote-status" id="rc-yamaha-status" aria-live="polite"></p>
+          <div class="rc-controls">
+            <div class="receiver-volume" id="rc-yamaha-volume">
+              <button type="button" class="volume-nudge" id="rc-yamaha-volume-down" aria-label="Quieter" disabled>−</button>
+              <input type="range" id="rc-yamaha-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Yamaha volume" disabled />
+              <button type="button" class="volume-nudge" id="rc-yamaha-volume-up" aria-label="Louder" disabled>+</button>
+              <span class="device-vol" id="rc-yamaha-volume-value">0</span>
+              <button type="button" class="rc-icon-btn rc-mute" id="rc-yamaha-mute" aria-label="Mute Yamaha" aria-pressed="false" title="Mute" disabled>
+                <svg class="rc-mute-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></svg>
+                <svg class="rc-mute-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16 9l5 6M21 9l-5 6" /></svg>
+              </button>
+            </div>
+            <div class="sound-toggle rc-segmented" role="group" aria-label="Sound program">
+              <button type="button" class="btn tiny" id="btn-sound-2ch" disabled>2ch Stereo</button>
+              <button type="button" class="btn tiny" id="btn-sound-7ch" disabled>7ch Stereo</button>
             </div>
           </div>
-          <div class="avr-remote-activities receiver-scenes-grid" id="rc-scenes-grid" role="group" aria-label="Scenes"></div>
-          <span class="output-hint" id="rc-scenes-hint" hidden></span>
-        </div>
-      </details>
+          <div class="rc-sources receiver-source-grid" id="rc-yamaha-grid" role="group" aria-label="Yamaha sources"></div>
+          <button type="button" class="rc-more-toggle" id="rc-yamaha-more" aria-expanded="false" hidden></button>
+          <div class="receiver-hidden-inputs rc-edit-only" id="rc-yamaha-hidden" hidden></div>
+          <span class="output-hint" id="rc-yamaha-hint" hidden></span>
+        </section>
 
-      <section class="receiver-controls-section" id="rc-section-yamaha" data-receiver="yamaha">
-        <div class="receiver-section-heading">
-          <h3 class="receiver-controls-section-title">Yamaha RX-V673</h3>
-          <button type="button" class="btn tiny ghost receiver-reorder-toggle" id="rc-yamaha-reorder-toggle" aria-pressed="false" hidden>Reorder</button>
-        </div>
-        <div class="receiver-reorder-bar" id="rc-yamaha-reorder-bar" hidden>
-          <span class="output-hint receiver-reorder-hint">Drag to change order, then Save.</span>
-          <div class="receiver-reorder-actions">
-            <button type="button" class="btn tiny primary" id="rc-yamaha-reorder-save">Save order</button>
-            <button type="button" class="btn tiny ghost" id="rc-yamaha-reorder-cancel">Cancel</button>
+        <section class="rc-card receiver-controls-section" id="rc-section-pioneer" data-receiver="pioneer" data-state="loading">
+          <div class="rc-card-head">
+            <h3 class="receiver-controls-section-title">Pioneer VSX-01TXH</h3>
+            <span class="rc-pill" id="rc-pioneer-pill"><span class="rc-pill-dot" aria-hidden="true"></span><span class="rc-pill-text">Loading</span></span>
+            <button type="button" class="btn tiny ghost" id="rc-pioneer-retry" hidden>Try again</button>
+            <button type="button" class="rc-icon-btn rc-power" id="rc-pioneer-off" aria-label="Turn off Pioneer" title="Turn off Pioneer" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8" /><path d="M6.3 7.2a8 8 0 1 0 11.4 0" /></svg>
+            </button>
           </div>
-        </div>
-        <p class="avr-remote-status" id="rc-yamaha-status" aria-live="polite">Loading…</p>
-        <div class="avr-remote-activities receiver-source-grid" id="rc-yamaha-grid" role="group" aria-label="Yamaha sources"></div>
-        <div class="receiver-hidden-inputs" id="rc-yamaha-hidden" hidden></div>
-        <div class="sound-toggle" role="group" aria-label="Sound program">
-          <button type="button" class="btn tiny" id="btn-sound-2ch" disabled>2 Channel Stereo</button>
-          <button type="button" class="btn tiny" id="btn-sound-7ch" disabled>7 Channel Stereo</button>
-        </div>
-        <div class="receiver-volume" id="rc-yamaha-volume">
-          <span class="group-volume-label">Volume</span>
-          <button type="button" class="volume-nudge" id="rc-yamaha-volume-down" aria-label="Quieter" disabled>−</button>
-          <input type="range" id="rc-yamaha-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Yamaha volume" disabled />
-          <button type="button" class="volume-nudge" id="rc-yamaha-volume-up" aria-label="Louder" disabled>+</button>
-          <span class="device-vol" id="rc-yamaha-volume-value">0</span>
-        </div>
-        <button type="button" class="btn ghost avr-remote-mute" id="rc-yamaha-mute" disabled>Mute</button>
-        <button type="button" class="btn ghost" id="rc-yamaha-off" disabled>Turn off Yamaha</button>
-        <button type="button" class="btn ghost" id="rc-yamaha-retry" hidden>Try again</button>
-        <span class="output-hint" id="rc-yamaha-hint" hidden></span>
-      </section>
-
-      <section class="receiver-controls-section" id="rc-section-pioneer" data-receiver="pioneer">
-        <div class="receiver-section-heading">
-          <h3 class="receiver-controls-section-title">Pioneer VSX-01TXH</h3>
-          <button type="button" class="btn tiny ghost receiver-reorder-toggle" id="rc-pioneer-reorder-toggle" aria-pressed="false" hidden>Reorder</button>
-        </div>
-        <div class="receiver-reorder-bar" id="rc-pioneer-reorder-bar" hidden>
-          <span class="output-hint receiver-reorder-hint">Drag to change order, then Save.</span>
-          <div class="receiver-reorder-actions">
-            <button type="button" class="btn tiny primary" id="rc-pioneer-reorder-save">Save order</button>
-            <button type="button" class="btn tiny ghost" id="rc-pioneer-reorder-cancel">Cancel</button>
+          <p class="avr-remote-status" id="rc-pioneer-status" aria-live="polite"></p>
+          <div class="rc-controls">
+            <div class="receiver-volume pioneer-volume-block" id="rc-pioneer-volume">
+              <button type="button" class="volume-nudge" id="rc-pioneer-volume-down" aria-label="Quieter" disabled>−</button>
+              <input type="range" id="rc-pioneer-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Pioneer volume" disabled />
+              <button type="button" class="volume-nudge" id="rc-pioneer-volume-up" aria-label="Louder" disabled>+</button>
+              <span class="device-vol" id="rc-pioneer-volume-value" title="0–100 slider; dB ≈ receiver raw − 81">0</span>
+              <div class="pioneer-vol-scale" aria-hidden="true">
+                <span id="rc-pioneer-vol-scale-min">0 · −80.0 dB</span>
+                <span id="rc-pioneer-vol-scale-max">100 · 0.0 dB</span>
+              </div>
+            </div>
           </div>
-        </div>
-        <p class="avr-remote-status" id="rc-pioneer-status" aria-live="polite">Loading…</p>
-        <div class="avr-remote-activities receiver-source-grid" id="rc-pioneer-grid" role="group" aria-label="Pioneer sources"></div>
-        <div class="receiver-hidden-inputs" id="rc-pioneer-hidden" hidden></div>
-        <div class="receiver-volume pioneer-volume-block" id="rc-pioneer-volume">
-          <span class="group-volume-label">Volume</span>
-          <button type="button" class="volume-nudge" id="rc-pioneer-volume-down" aria-label="Quieter" disabled>−</button>
-          <input type="range" id="rc-pioneer-volume-slider" class="volume-slider" min="0" max="100" value="0" step="1" aria-label="Pioneer volume" disabled />
-          <button type="button" class="volume-nudge" id="rc-pioneer-volume-up" aria-label="Louder" disabled>+</button>
-          <span class="device-vol" id="rc-pioneer-volume-value" title="0–100 slider; dB ≈ receiver raw − 81">0</span>
-          <div class="pioneer-vol-scale" aria-hidden="true">
-            <span id="rc-pioneer-vol-scale-min">0 · −80.0 dB</span>
-            <span id="rc-pioneer-vol-scale-max">100 · 0.0 dB</span>
-          </div>
-        </div>
-        <button type="button" class="btn ghost" id="rc-pioneer-off" disabled>Turn off Pioneer</button>
-        <button type="button" class="btn ghost" id="rc-pioneer-retry" hidden>Try again</button>
-        <span class="output-hint" id="rc-pioneer-hint" hidden></span>
-      </section>
-
-      <div class="dialog-actions">
-        <button type="submit" class="btn ghost">Close</button>
+          <div class="rc-sources receiver-source-grid" id="rc-pioneer-grid" role="group" aria-label="Pioneer sources"></div>
+          <button type="button" class="rc-more-toggle" id="rc-pioneer-more" aria-expanded="false" hidden></button>
+          <div class="receiver-hidden-inputs rc-edit-only" id="rc-pioneer-hidden" hidden></div>
+          <span class="output-hint" id="rc-pioneer-hint" hidden></span>
+        </section>
       </div>
+
+      <footer class="dialog-actions rc-footer">
+        <div class="rc-footer-normal">
+          <button type="button" class="btn ghost" id="rc-edit-toggle">Edit layout</button>
+          <button type="submit" class="btn ghost">Close</button>
+        </div>
+        <div class="rc-footer-edit" id="rc-edit-bar" hidden>
+          <span class="output-hint rc-edit-hint">Drag ⋮⋮ to reorder · ✎ to rename or hide</span>
+          <button type="button" class="btn ghost" id="rc-edit-cancel">Cancel</button>
+          <button type="button" class="btn primary" id="rc-edit-save">Save</button>
+        </div>
+      </footer>
     </form>
   </dialog>
 
@@ -628,6 +630,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=130"></script>
+  <script src="/static/app.js?v=131"></script>
 </body>
 </html>

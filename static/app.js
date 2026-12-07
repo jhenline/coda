@@ -103,20 +103,17 @@
   const rcScenesGrid = $("rc-scenes-grid");
   const rcScenesSection = $("rc-section-scenes");
   const rcSceneAdd = $("rc-scene-add");
-  const rcScenesReorderToggle = $("rc-scenes-reorder-toggle");
-  const rcScenesReorderBar = $("rc-scenes-reorder-bar");
-  const rcScenesReorderSave = $("rc-scenes-reorder-save");
-  const rcScenesReorderCancel = $("rc-scenes-reorder-cancel");
   const rcYamahaSection = $("rc-section-yamaha");
-  const rcYamahaReorderToggle = $("rc-yamaha-reorder-toggle");
-  const rcYamahaReorderBar = $("rc-yamaha-reorder-bar");
-  const rcYamahaReorderSave = $("rc-yamaha-reorder-save");
-  const rcYamahaReorderCancel = $("rc-yamaha-reorder-cancel");
+  const rcYamahaPill = $("rc-yamaha-pill");
+  const rcYamahaMore = $("rc-yamaha-more");
   const rcPioneerSection = $("rc-section-pioneer");
-  const rcPioneerReorderToggle = $("rc-pioneer-reorder-toggle");
-  const rcPioneerReorderBar = $("rc-pioneer-reorder-bar");
-  const rcPioneerReorderSave = $("rc-pioneer-reorder-save");
-  const rcPioneerReorderCancel = $("rc-pioneer-reorder-cancel");
+  const rcPioneerPill = $("rc-pioneer-pill");
+  const rcPioneerMore = $("rc-pioneer-more");
+  const rcEditToggle = $("rc-edit-toggle");
+  const rcEditBar = $("rc-edit-bar");
+  const rcEditSave = $("rc-edit-save");
+  const rcEditCancel = $("rc-edit-cancel");
+  let rcEditMode = false;
   let rcSceneBusy = false;
   let rcYamahaVolumeDragging = false;
   let rcYamahaVolumeTimer = null;
@@ -4752,96 +4749,86 @@
 
   function syncRcReorderGridInteractivity(cfg) {
     if (!cfg.gridEl) return;
-    const reordering = Boolean(cfg.mode);
-    for (const panel of cfg.gridEl.querySelectorAll(".receiver-source-settings")) {
-      if (reordering) panel.open = false;
+    const editing = Boolean(cfg.mode);
+    const blocked = rcReorderIsBlocked();
+    if (!editing) closeRcGridEditPanels(cfg.gridEl);
+    for (const btn of cfg.gridEl.querySelectorAll(".receiver-source-main-btn, .rc-scene-btn")) {
+      btn.disabled = editing || blocked || btn.dataset.rcReorderForceDisabled === "1";
     }
-    for (const btn of cfg.gridEl.querySelectorAll(
-      ".receiver-source-main-btn, .receiver-source-edit, .rc-scene-btn, .receiver-scene-edit",
-    )) {
-      btn.disabled = reordering || rcReorderIsBlocked() || btn.dataset.rcReorderForceDisabled === "1";
+    for (const btn of cfg.gridEl.querySelectorAll(".receiver-source-edit, .receiver-scene-edit")) {
+      btn.disabled = !editing || blocked || btn.dataset.rcReorderForceDisabled === "1";
     }
     for (const saveBtn of cfg.gridEl.querySelectorAll('[data-rc-action="save-scene-settings"]')) {
-      saveBtn.disabled = reordering || saveBtn.dataset.rcInputsReady !== "1";
+      saveBtn.disabled = blocked || saveBtn.dataset.rcInputsReady !== "1";
     }
-  }
-
-  function syncRcReorderToggle(cfg) {
-    const count = cfg.gridEl ? cfg.gridEl.querySelectorAll(RC_REORDER_CELL).length : 0;
-    const canReorder = count >= 2 && !rcReorderIsBlocked();
-    if (cfg.toggleEl) {
-      cfg.toggleEl.hidden = !canReorder && !cfg.mode;
-      cfg.toggleEl.disabled = rcReorderIsBlocked();
-    }
-    if (cfg.barEl && !cfg.mode) cfg.barEl.hidden = true;
   }
 
   function setRcReorderMode(cfg, on) {
     cfg.mode = Boolean(on);
-    if (cfg.toggleEl) cfg.toggleEl.setAttribute("aria-pressed", cfg.mode ? "true" : "false");
-    if (cfg.barEl) cfg.barEl.hidden = !cfg.mode;
     if (cfg.gridEl) cfg.gridEl.classList.toggle("is-reorder-mode", cfg.mode);
-    if (cfg.sectionEl) cfg.sectionEl.classList.toggle("is-reorder-mode", cfg.mode);
-    if (!cfg.mode) cfg.snapshot = null;
+    cfg.snapshot = cfg.mode ? collectRcGridOrder(cfg.gridEl, cfg.idAttr) : null;
     syncRcReorderGridInteractivity(cfg);
-    syncRcReorderToggle(cfg);
   }
 
-  function enterRcReorder(cfg) {
-    if (cfg.mode || rcReorderIsBlocked() || !cfg.gridEl) return;
-    closeRcGridEditPanels(cfg.gridEl);
-    cfg.snapshot = collectRcGridOrder(cfg.gridEl, cfg.idAttr);
-    setRcReorderMode(cfg, true);
+  /** Re-baseline Cancel after an in-edit save has already persisted the grid order. */
+  function refreshRcReorderSnapshot(cfg) {
+    if (cfg && cfg.mode) cfg.snapshot = collectRcGridOrder(cfg.gridEl, cfg.idAttr);
   }
 
-  function cancelRcReorder(cfg) {
-    if (!cfg.mode) return;
-    if (cfg.snapshot && cfg.gridEl) {
-      restoreRcGridOrder(cfg.gridEl, cfg.snapshot, cfg.idAttr);
-    }
-    setRcReorderMode(cfg, false);
+  function syncRcEditControls() {
+    const blocked = rcReorderIsBlocked();
+    if (rcEditToggle) rcEditToggle.disabled = blocked;
+    if (rcEditSave) rcEditSave.disabled = blocked;
   }
 
-  async function saveRcReorder(cfg) {
-    if (!cfg.mode || !cfg.saveFn) return;
-    await cfg.saveFn();
-    setRcReorderMode(cfg, false);
-    if (cfg.afterSave) await cfg.afterSave();
+  function setRcEditMode(on) {
+    rcEditMode = Boolean(on);
+    if (receiverControlsDialog) receiverControlsDialog.classList.toggle("is-edit-mode", rcEditMode);
+    if (rcEditBar) rcEditBar.hidden = !rcEditMode;
+    const normalBar = rcEditToggle && rcEditToggle.closest(".rc-footer-normal");
+    if (normalBar) normalBar.hidden = rcEditMode;
+    for (const cfg of rcReorderConfigs) setRcReorderMode(cfg, rcEditMode);
+    for (const section of [RC_YAMAHA, RC_PIONEER]) applyRcFolding(section);
+    syncRcEditControls();
   }
 
-  function wireRcReorderControls(cfg) {
-    if (cfg.toggleEl) {
-      cfg.toggleEl.addEventListener("click", () => {
-        if (cfg.mode) cancelRcReorder(cfg);
-        else enterRcReorder(cfg);
-      });
-    }
-    if (cfg.cancelEl) {
-      cfg.cancelEl.addEventListener("click", () => cancelRcReorder(cfg));
-    }
-    if (cfg.saveEl) {
-      cfg.saveEl.addEventListener("click", () => {
-        saveRcReorder(cfg).catch((err) => {
-          if (cfg.onError) cfg.onError(err);
-        });
-      });
-    }
-    attachRcGridReorder(cfg.gridEl);
+  function enterRcEditMode() {
+    if (rcEditMode || rcReorderIsBlocked()) return;
+    setRcEditMode(true);
   }
 
-  function cancelAllRcReorder() {
+  function cancelRcEditMode() {
+    if (!rcEditMode) return;
     for (const cfg of rcReorderConfigs) {
-      if (cfg.mode) cancelRcReorder(cfg);
+      if (cfg.snapshot && cfg.gridEl) restoreRcGridOrder(cfg.gridEl, cfg.snapshot, cfg.idAttr);
     }
+    setRcEditMode(false);
+  }
+
+  async function saveRcEditMode() {
+    if (!rcEditMode || rcReorderIsBlocked()) return;
+    if (rcEditSave) rcEditSave.disabled = true;
+    let failed = false;
+    for (const cfg of rcReorderConfigs) {
+      const now = collectRcGridOrder(cfg.gridEl, cfg.idAttr);
+      if (cfg.snapshot && now.join("\n") === cfg.snapshot.join("\n")) continue;
+      try {
+        await cfg.saveFn();
+        refreshRcReorderSnapshot(cfg);
+      } catch (err) {
+        failed = true;
+        if (cfg.onError) cfg.onError(err);
+      }
+    }
+    if (failed) {
+      syncRcEditControls();
+      return;
+    }
+    setRcEditMode(false);
   }
 
   const rcScenesReorderCfg = {
     gridEl: rcScenesGrid,
-    toggleEl: rcScenesReorderToggle,
-    barEl: rcScenesReorderBar,
-    saveEl: rcScenesReorderSave,
-    cancelEl: rcScenesReorderCancel,
-    sectionEl: rcScenesSection,
     idAttr: "sceneId",
     mode: false,
     snapshot: null,
@@ -4928,27 +4915,110 @@
     return { inputs, order };
   }
 
-  function renderRcRemoteStatus(data, statusEl, includeMute) {
-    if (!statusEl) return;
+  function setRcPill(section, state, text) {
+    if (section.sectionEl) section.sectionEl.dataset.state = state;
+    if (!section.pillEl) return;
+    section.pillEl.dataset.state = state;
+    const textEl = section.pillEl.querySelector(".rc-pill-text");
+    if (textEl) textEl.textContent = text;
+  }
+
+  function renderRcRemoteStatus(section, data, includeMute) {
+    const statusEl = section.statusEl;
     if (!data.reachable) {
-      statusEl.textContent = data.error || "Receiver not reachable";
+      setRcPill(section, "offline", "Offline");
+      if (statusEl) statusEl.textContent = "";
       return;
     }
     const power = (data.power || "").toLowerCase();
-    const on = power === "on";
-    if (!on) {
-      statusEl.textContent =
-        power === "standby"
-          ? "Standby — tap a source below to turn on"
-          : "Off — tap a source below to turn on";
+    if (power !== "on") {
+      setRcPill(section, "standby", power === "standby" ? "Standby" : "Off");
+      if (statusEl) statusEl.textContent = "Tap a source to turn on";
       return;
     }
-    const parts = ["On"];
+    const muted = includeMute && data.muted;
+    setRcPill(section, muted ? "muted" : "on", muted ? "Muted" : "On");
     const inputName = data.input_name || data.input_label;
-    if (inputName) parts.push(inputName);
-    if (Number.isFinite(Number(data.volume))) parts.push(`Volume ${Math.round(Number(data.volume))}`);
-    if (includeMute && data.muted) parts.push("Muted");
-    statusEl.textContent = parts.join(" · ");
+    if (statusEl) statusEl.textContent = inputName ? `Listening to ${inputName}` : "";
+  }
+
+  /** Inputs a scene points at stay on the main grid even without a custom label. */
+  function rcSceneInputIds(kind) {
+    const ids = new Set();
+    for (const scene of rcScenes) {
+      const id =
+        kind === "yamaha"
+          ? resolveYamahaSceneInputId(scene.yamaha)
+          : scene.pioneer && scene.pioneer.input;
+      if (id) ids.add(String(id).toUpperCase());
+    }
+    return ids;
+  }
+
+  const RC_FOLD_MIN = 3;
+
+  function rcMoreStorageKey(section) {
+    return `coda.rc.moreOpen.${section.kind}`;
+  }
+
+  function rcMoreIsOpen(section) {
+    try {
+      return localStorage.getItem(rcMoreStorageKey(section)) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Tuck rarely used inputs behind "More inputs" without moving them in the DOM,
+   * so drag order and saved config still come from one grid.
+   */
+  function applyRcFolding(section) {
+    const { gridEl, moreEl } = section;
+    if (!gridEl) return;
+    const cells = [...gridEl.querySelectorAll(".receiver-source-cell")];
+    const inScenes = rcSceneInputIds(section.kind);
+    const foldable = new Set(
+      cells.filter(
+        (cell) =>
+          cell.dataset.rcPrimary !== "1" &&
+          !inScenes.has(String(cell.dataset.inputId || "").toUpperCase()),
+      ),
+    );
+    const fold = foldable.size >= RC_FOLD_MIN && foldable.size < cells.length;
+    for (const cell of cells) cell.classList.toggle("is-folded", fold && foldable.has(cell));
+    const open = rcMoreIsOpen(section);
+    gridEl.classList.toggle("show-folded", open);
+    if (moreEl) {
+      moreEl.hidden = !fold || rcEditMode;
+      moreEl.setAttribute("aria-expanded", open ? "true" : "false");
+      moreEl.textContent = open ? "Fewer inputs" : `More inputs (${foldable.size})`;
+    }
+  }
+
+  function markActiveRcScene() {
+    if (!rcScenesGrid) return;
+    const yInput = String(RC_YAMAHA.currentInput || "").toUpperCase();
+    const pInput = String(RC_PIONEER.currentInput || "").toUpperCase();
+    const program = String(RC_YAMAHA.currentProgram || "").toLowerCase();
+    for (const btn of rcScenesGrid.querySelectorAll(".rc-scene-btn")) {
+      const scene = rcScenes.find((item) => item.id === btn.dataset.sceneId);
+      const sy = scene && resolveYamahaSceneInputId(scene.yamaha);
+      const sp = scene && scene.pioneer && scene.pioneer.input;
+      const programOk =
+        !scene || !scene.program || !program || scene.program.toLowerCase() === program;
+      const on = Boolean(
+        yInput &&
+          pInput &&
+          sy &&
+          sp &&
+          String(sy).toUpperCase() === yInput &&
+          String(sp).toUpperCase() === pInput &&
+          programOk,
+      );
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
   }
 
   function renderRcSourceGrid(section, data) {
@@ -4964,6 +5034,8 @@
       const cell = document.createElement("div");
       cell.className = "receiver-source-cell";
       cell.dataset.inputId = item.id;
+      const hasCustomLabel = Boolean(rcOverrideForItem(item, cfgInputs).labelVal.trim());
+      cell.dataset.rcPrimary = hasCustomLabel || item.selected ? "1" : "0";
       const head = document.createElement("div");
       head.className = "receiver-source-cell-head";
       const handle = createRcReorderHandle(item.label);
@@ -4972,7 +5044,10 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn activity-btn receiver-source-main-btn";
-      if (item.selected) btn.classList.add("is-active");
+      if (item.selected) {
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-current", "true");
+      }
       const labelSpan = document.createElement("span");
       labelSpan.className = "receiver-source-label";
       labelSpan.textContent = item.label;
@@ -4993,7 +5068,8 @@
       editBtn.className = "btn tiny ghost receiver-source-edit";
       editBtn.setAttribute("aria-label", `Edit ${item.label} button`);
       editBtn.textContent = "✎";
-      editBtn.disabled = btn.disabled;
+      editBtn.disabled = btn.disabled || !rcEditMode;
+      if (!ready) editBtn.dataset.rcReorderForceDisabled = "1";
       editBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -5005,10 +5081,10 @@
       cell.append(head, buildRcSettingsPanel(item, cfgInputs));
       gridEl.appendChild(cell);
     }
-    if (section.reorderCfg) {
-      syncRcReorderToggle(section.reorderCfg);
-      if (section.reorderCfg.mode) syncRcReorderGridInteractivity(section.reorderCfg);
+    if (section.reorderCfg && section.reorderCfg.mode) {
+      syncRcReorderGridInteractivity(section.reorderCfg);
     }
+    applyRcFolding(section);
     if (hiddenEl) {
       const hiddenItems = allInputs.filter((item) => item.visible === false);
       hiddenEl.replaceChildren();
@@ -5027,7 +5103,15 @@
           const label = document.createElement("span");
           label.className = "receiver-hidden-label";
           label.textContent = `${item.label} (${item.receiver_name || item.id})`;
-          row.append(label, buildRcSettingsPanel(item, cfgInputs));
+          const editHidden = document.createElement("button");
+          editHidden.type = "button";
+          editHidden.className = "btn tiny ghost receiver-hidden-edit";
+          editHidden.setAttribute("aria-label", `Edit ${item.label}`);
+          editHidden.textContent = "✎";
+          const rowHead = document.createElement("div");
+          rowHead.className = "receiver-hidden-head";
+          rowHead.append(label, editHidden);
+          row.append(rowHead, buildRcSettingsPanel(item, cfgInputs));
           hiddenEl.appendChild(row);
         }
       }
@@ -5047,6 +5131,12 @@
     gridEl.onclick = onGridClick;
     if (hiddenEl) {
       hiddenEl.onclick = async (e) => {
+        const editHidden = e.target.closest(".receiver-hidden-edit");
+        if (editHidden && hiddenEl.contains(editHidden)) {
+          const panel = editHidden.closest(".receiver-hidden-row")?.querySelector(".receiver-source-settings");
+          if (panel) panel.open = !panel.open;
+          return;
+        }
         const actionBtn = e.target.closest("[data-rc-action]");
         if (!actionBtn || !hiddenEl.contains(actionBtn)) return;
         const row = actionBtn.closest(".receiver-hidden-row");
@@ -5069,6 +5159,7 @@
         body: JSON.stringify(body),
       });
       await section.reloadFn();
+      refreshRcReorderSnapshot(section.reorderCfg);
     } catch (err) {
       if (section.hintEl) {
         section.hintEl.hidden = false;
@@ -5100,9 +5191,9 @@
     }
     if (rcSceneAdd) rcSceneAdd.disabled = blocked;
     for (const cfg of rcReorderConfigs) {
-      syncRcReorderToggle(cfg);
       if (cfg.mode) syncRcReorderGridInteractivity(cfg);
     }
+    syncRcEditControls();
   }
 
   function nextRcSceneId() {
@@ -5135,6 +5226,7 @@
     if (rcSceneBusy || rcYamahaBusy || rcPioneerBusy) return;
     if (rcScenesHint) rcScenesHint.hidden = true;
     const scene = defaultNewRcScene();
+    if (rcScenesReorderCfg.mode) rcScenesOrder = collectRcGridOrder(rcScenesGrid, "sceneId");
     rcScenes = [...rcScenes, scene];
     rcScenesOrder = [...rcScenesOrder, scene.id];
     const data = await api("/api/receiver/scenes", {
@@ -5292,6 +5384,7 @@
       return;
     }
     rcScenes = rcScenes.map((item) => (item.id === entry.id ? entry : item));
+    if (rcScenesReorderCfg.mode) rcScenesOrder = collectRcGridOrder(rcScenesGrid, "sceneId");
     if (rcScenesHint) rcScenesHint.hidden = true;
     const data = await api("/api/receiver/scenes", {
       method: "PUT",
@@ -5331,7 +5424,7 @@
       btn.type = "button";
       btn.className = "btn activity-btn rc-scene-btn receiver-source-main-btn";
       btn.dataset.sceneId = scene.id;
-      btn.disabled = blocked;
+      btn.disabled = blocked || rcEditMode;
       const labelSpan = document.createElement("span");
       labelSpan.className = "receiver-source-label";
       labelSpan.textContent = scene.label;
@@ -5341,14 +5434,19 @@
       editBtn.className = "btn tiny ghost receiver-source-edit receiver-scene-edit";
       editBtn.setAttribute("aria-label", `Edit ${scene.label} scene`);
       editBtn.textContent = "✎";
-      editBtn.disabled = blocked;
+      editBtn.disabled = blocked || !rcEditMode;
       wrap.append(btn, editBtn);
       head.append(handle, wrap);
       cell.append(head, buildRcSceneSettingsPanel(scene));
       rcScenesGrid.appendChild(cell);
     }
-    syncRcReorderToggle(rcScenesReorderCfg);
-    if (rcScenesReorderCfg.mode) syncRcReorderGridInteractivity(rcScenesReorderCfg);
+    if (rcScenesReorderCfg.mode) {
+      refreshRcReorderSnapshot(rcScenesReorderCfg);
+      syncRcReorderGridInteractivity(rcScenesReorderCfg);
+    }
+    markActiveRcScene();
+    applyRcFolding(RC_YAMAHA);
+    applyRcFolding(RC_PIONEER);
   }
 
   function resolveYamahaInputIdByReceiverName(name) {
@@ -5468,10 +5566,11 @@
   function setRcSectionBusy(section, busy) {
     if (section.gridEl) {
       for (const btn of section.gridEl.querySelectorAll(".receiver-source-main-btn")) {
-        btn.disabled = busy;
+        const forced = btn.dataset.rcReorderForceDisabled === "1";
+        btn.disabled = busy || rcEditMode || forced;
         const wrap = btn.closest(".receiver-source-btn-wrap");
         const edit = wrap && wrap.querySelector(".receiver-source-edit");
-        if (edit) edit.disabled = busy || btn.disabled;
+        if (edit) edit.disabled = busy || forced || !rcEditMode;
       }
     }
     if (section.kind === "yamaha" && rcYamahaMute) {
@@ -5500,10 +5599,9 @@
     muteBtn: rcYamahaMute,
     offBtn: rcYamahaOff,
     sectionEl: rcYamahaSection,
-    reorderToggle: rcYamahaReorderToggle,
-    reorderBar: rcYamahaReorderBar,
-    reorderSave: rcYamahaReorderSave,
-    reorderCancel: rcYamahaReorderCancel,
+    pillEl: rcYamahaPill,
+    moreEl: rcYamahaMore,
+    currentInput: "",
     lastReachable: false,
     reloadFn: () => loadRcYamaha(),
     allInputs: [],
@@ -5527,10 +5625,9 @@
     volumeValue: rcPioneerVolumeValue,
     offBtn: rcPioneerOff,
     sectionEl: rcPioneerSection,
-    reorderToggle: rcPioneerReorderToggle,
-    reorderBar: rcPioneerReorderBar,
-    reorderSave: rcPioneerReorderSave,
-    reorderCancel: rcPioneerReorderCancel,
+    pillEl: rcPioneerPill,
+    moreEl: rcPioneerMore,
+    currentInput: "",
     lastReachable: false,
     reloadFn: () => loadRcPioneer(),
     allInputs: [],
@@ -5539,11 +5636,6 @@
   function makeRcRemoteReorderCfg(section) {
     const cfg = {
       gridEl: section.gridEl,
-      toggleEl: section.reorderToggle,
-      barEl: section.reorderBar,
-      saveEl: section.reorderSave,
-      cancelEl: section.reorderCancel,
-      sectionEl: section.sectionEl,
       idAttr: "inputId",
       mode: false,
       snapshot: null,
@@ -5563,7 +5655,19 @@
   }
 
   rcReorderConfigs.push(makeRcRemoteReorderCfg(RC_YAMAHA), makeRcRemoteReorderCfg(RC_PIONEER));
-  for (const cfg of rcReorderConfigs) wireRcReorderControls(cfg);
+  for (const cfg of rcReorderConfigs) attachRcGridReorder(cfg.gridEl);
+
+  for (const section of [RC_YAMAHA, RC_PIONEER]) {
+    if (!section.moreEl) continue;
+    section.moreEl.addEventListener("click", () => {
+      try {
+        localStorage.setItem(rcMoreStorageKey(section), rcMoreIsOpen(section) ? "0" : "1");
+      } catch {
+        /* storage unavailable: folding just resets next render */
+      }
+      applyRcFolding(section);
+    });
+  }
 
   function renderRcYamahaVolume(data) {
     const on = (data.power || "").toLowerCase() === "on";
@@ -5581,8 +5685,11 @@
     if (rcYamahaMute) {
       rcYamahaMute.dataset.allow = ready ? "1" : "0";
       rcYamahaMute.disabled = !ready || rcYamahaBusy;
-      rcYamahaMute.textContent = data.muted ? "Unmute" : "Mute";
-      rcYamahaMute.dataset.muted = data.muted ? "1" : "0";
+      const muted = Boolean(data.muted);
+      rcYamahaMute.dataset.muted = muted ? "1" : "0";
+      rcYamahaMute.setAttribute("aria-pressed", muted ? "true" : "false");
+      rcYamahaMute.setAttribute("aria-label", muted ? "Unmute Yamaha" : "Mute Yamaha");
+      rcYamahaMute.title = muted ? "Unmute" : "Mute";
     }
     if (rcYamahaOff) rcYamahaOff.disabled = !data.reachable || rcYamahaBusy;
   }
@@ -5612,13 +5719,26 @@
     if (rcPioneerOff) rcPioneerOff.disabled = !data.reachable || rcPioneerBusy;
   }
 
+  function rcIsOn(data) {
+    return Boolean(data.reachable) && (data.power || "").toLowerCase() === "on";
+  }
+
+  function rcCurrentInputId(data) {
+    if (!rcIsOn(data)) return "";
+    const hit = (data.all_inputs || []).find((item) => item.selected);
+    return hit ? String(hit.id) : "";
+  }
+
   function renderRcYamaha(data) {
     RC_YAMAHA.lastReachable = Boolean(data.reachable);
     rcYamahaAllInputs = data.all_inputs || [];
-    renderRcRemoteStatus(data, rcYamahaStatus, true);
+    RC_YAMAHA.currentInput = rcCurrentInputId(data);
+    RC_YAMAHA.currentProgram = rcIsOn(data) ? data.program || "" : "";
+    renderRcRemoteStatus(RC_YAMAHA, data, true);
     renderRcSourceGrid(RC_YAMAHA, data);
     renderSoundProgram(data);
     renderRcYamahaVolume(data);
+    markActiveRcScene();
     if (rcYamahaHint) {
       rcYamahaHint.hidden = true;
       rcYamahaHint.textContent = "";
@@ -5634,9 +5754,11 @@
   function renderRcPioneer(data) {
     RC_PIONEER.lastReachable = Boolean(data.reachable);
     rcPioneerAllInputs = data.all_inputs || [];
-    renderRcRemoteStatus(data, rcPioneerStatus, false);
+    RC_PIONEER.currentInput = rcCurrentInputId(data);
+    renderRcRemoteStatus(RC_PIONEER, data, false);
     renderRcSourceGrid(RC_PIONEER, data);
     renderRcPioneerVolume(data);
+    markActiveRcScene();
     if (rcPioneerHint) {
       rcPioneerHint.hidden = true;
       rcPioneerHint.textContent = "";
@@ -5653,9 +5775,12 @@
     const notFound = err && err.status === 404;
     if (section.retryEl) section.retryEl.hidden = false;
     if (section.gridEl) section.gridEl.replaceChildren();
-    if (section.statusEl) {
-      section.statusEl.textContent = notFound ? "App needs a refresh" : "Receiver not reachable";
-    }
+    section.currentInput = "";
+    if (section.kind === "yamaha") section.currentProgram = "";
+    markActiveRcScene();
+    setRcPill(section, "offline", notFound ? "Needs refresh" : "Offline");
+    if (section.statusEl) section.statusEl.textContent = "";
+    if (section.moreEl) section.moreEl.hidden = true;
     if (section.hintEl) {
       section.hintEl.hidden = false;
       section.hintEl.classList.add("is-error");
@@ -5859,6 +5984,14 @@
     });
   }
 
+  if (rcEditToggle) rcEditToggle.addEventListener("click", () => enterRcEditMode());
+  if (rcEditCancel) rcEditCancel.addEventListener("click", () => cancelRcEditMode());
+  if (rcEditSave) {
+    rcEditSave.addEventListener("click", () => {
+      saveRcEditMode().catch((err) => showRcScenesHint(err.message, true));
+    });
+  }
+
   if (rcSceneAdd) {
     rcSceneAdd.addEventListener("click", () => {
       createRcScene().catch((err) => showRcScenesHint(err.message, true));
@@ -5866,7 +5999,7 @@
   }
 
   if (receiverControlsDialog) {
-    receiverControlsDialog.addEventListener("close", () => cancelAllRcReorder());
+    receiverControlsDialog.addEventListener("close", () => cancelRcEditMode());
   }
 
   if (rcScenesSection) {
