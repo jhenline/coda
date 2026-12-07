@@ -200,8 +200,12 @@ def _power_label(data: bytes) -> str | None:
     return None
 
 
-def status(*, wake: bool = True) -> dict:
-    """Query power, input, and volume. May raise PioneerError if the TCP bridge is down."""
+def status(*, wake: bool = False) -> dict:
+    """Query power, input, and volume. May raise PioneerError if the TCP bridge is down.
+
+    No wake CR by default: on the VSX-01TXH a bare CR while in standby powers the
+    main zone back on, so a status refresh right after ``PF`` undid the power-off.
+    """
     with _lock:
         data = _exchange(list(_STATUS_POLL), wake=wake)
     return _status_from_data(data)
