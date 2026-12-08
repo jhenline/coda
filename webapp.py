@@ -146,6 +146,7 @@ from radio import stream_url as radio_stream_url
 from yamaha import YamahaError
 from yamaha import set_input as yamaha_set_input
 from yamaha import set_power as yamaha_set_power
+from yamaha import set_zone2_power as yamaha_set_zone2_power
 from yamaha import set_program as yamaha_set_program
 from yamaha import set_volume as yamaha_set_volume
 from yamaha import apply_activity as yamaha_apply_activity
@@ -401,6 +402,7 @@ class YamahaRemoteSelectBody(BaseModel):
 
 class ReceiverSceneYamahaBody(BaseModel):
     input: str = Field(min_length=1, max_length=32)
+    zone2: bool = False
 
 
 class ReceiverScenePioneerBody(BaseModel):
@@ -2653,6 +2655,14 @@ def api_yamaha_input(body: YamahaInputBody):
 def api_yamaha_power(body: YamahaPowerBody):
     try:
         return yamaha_set_power(body.on)
+    except YamahaError as e:
+        raise _yamaha_http_error(e) from e
+
+
+@app.post("/api/yamaha/zone2/power")
+def api_yamaha_zone2_power(body: YamahaPowerBody):
+    try:
+        return yamaha_set_zone2_power(body.on)
     except YamahaError as e:
         raise _yamaha_http_error(e) from e
 

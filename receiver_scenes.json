@@ -4,7 +4,8 @@
       "id": "up2stream",
       "label": "Up2Stream",
       "yamaha": {
-        "input": "AV1"
+        "input": "AV1",
+        "zone2": false
       },
       "pioneer": {
         "input": "15"
@@ -15,7 +16,8 @@
       "id": "scene-2",
       "label": "CD Tascam 1",
       "yamaha": {
-        "input": "AV2"
+        "input": "AV2",
+        "zone2": false
       },
       "pioneer": {
         "input": "16"
@@ -26,7 +28,8 @@
       "id": "scene",
       "label": "Minidisc",
       "yamaha": {
-        "input": "AV4"
+        "input": "AV4",
+        "zone2": false
       },
       "pioneer": {
         "input": "04"
@@ -35,9 +38,10 @@
     },
     {
       "id": "tape",
-      "label": "Tape",
+      "label": "Cassette Deck",
       "yamaha": {
-        "input": "AUDIO2"
+        "input": "AUDIO2",
+        "zone2": true
       },
       "pioneer": {
         "input": "03"

@@ -112,10 +112,11 @@ def normalize_scenes(cfg: dict) -> dict:
         program = (item.get("program") or "").strip()
         if program not in VALID_PROGRAMS:
             raise ValueError(f"Scene {sid} program must be 2ch Stereo or 7ch Stereo")
+        zone2 = bool(yamaha.get("zone2"))
         by_id[sid] = {
             "id": sid,
             "label": label[:40],
-            "yamaha": {"input": y_in[:32]},
+            "yamaha": {"input": y_in[:32], "zone2": zone2},
             "pioneer": {"input": p_code},
             "program": program,
         }

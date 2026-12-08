@@ -5232,7 +5232,7 @@
     return {
       id: nextRcSceneId(),
       label: "New scene",
-      yamaha: { input: String(yamahaInput) },
+      yamaha: { input: String(yamahaInput), zone2: false },
       pioneer: { input: String(pioneerInput) },
       program: SOUND_2CH,
     };
@@ -5348,6 +5348,15 @@
     }
     panel.append(programFieldset);
 
+    const zone2Label = document.createElement("label");
+    zone2Label.className = "options-check";
+    const zone2Input = document.createElement("input");
+    zone2Input.type = "checkbox";
+    zone2Input.name = "yamaha-zone2";
+    zone2Input.checked = Boolean(scene.yamaha && scene.yamaha.zone2);
+    zone2Label.append(zone2Input, document.createTextNode("Turn on Zone 2"));
+    panel.append(zone2Label);
+
     const inputsReady = rcYamahaAllInputs.length > 0 && rcPioneerAllInputs.length > 0;
     if (!inputsReady) {
       const hint = document.createElement("p");
@@ -5384,10 +5393,12 @@
       programEl && (programEl.value === SOUND_2CH || programEl.value === SOUND_7CH)
         ? programEl.value
         : base.program || SOUND_2CH;
+    const zone2El = cell.querySelector('[name="yamaha-zone2"]');
+    const zone2 = zone2El ? zone2El.checked : Boolean(base.yamaha && base.yamaha.zone2);
     return {
       id,
       label,
-      yamaha: { input: yamahaInput },
+      yamaha: { input: yamahaInput, zone2 },
       pioneer: { input: pioneerInput },
       program,
     };
@@ -5548,6 +5559,16 @@
           });
         } catch (err) {
           errors.push(err.message || "Yamaha sound program failed");
+        }
+      }
+      if (yamahaSelectOk && scene.yamaha && scene.yamaha.zone2) {
+        try {
+          await api("/api/yamaha/zone2/power", {
+            method: "POST",
+            body: JSON.stringify({ on: true }),
+          });
+        } catch (err) {
+          errors.push(err.message || "Yamaha Zone 2 power failed");
         }
       }
       if (errors.length) showRcScenesHint(errors.join(" · "), true);

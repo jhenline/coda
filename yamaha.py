@@ -261,7 +261,7 @@ def set_volume(volume: int) -> dict:
 
 
 def set_power(on: bool) -> dict:
-    """Turn the main zone on, or put it in standby. Confirms the new state."""
+    """Turn the main zone on, or put it and Zone 2 in standby. Confirms the new state."""
     command = "@MAIN:PWR=On" if on else "@MAIN:PWR=Standby"
     result: dict | None = None
     last_error: Exception | None = None
@@ -277,11 +277,43 @@ def set_power(on: bool) -> dict:
             continue
         powered = (result.get("power") or "").lower() == "on"
         if powered == on:
+            if not on:
+                set_zone2_power(False)
             return result
         time.sleep(0.6)
     if on:
         raise YamahaError("Yamaha receiver did not power on") from last_error
     raise YamahaError("Yamaha receiver did not power off") from last_error
+
+
+def _zone2_power() -> str | None:
+    """Zone 2 power state (On, Standby, etc.), or None if unknown."""
+    with _lock:
+        lines = _exchange(["@ZONE2:PWR=?"])
+    return _value(_rows(lines), "ZONE2", "PWR")
+
+
+def set_zone2_power(on: bool) -> dict:
+    """Turn Zone 2 on, or put it in standby. Confirms the new state."""
+    command = "@ZONE2:PWR=On" if on else "@ZONE2:PWR=Standby"
+    last_error: Exception | None = None
+    for _attempt in range(4):
+        try:
+            with _lock:
+                _exchange([command], require_reply=False)
+            time.sleep(1.0 if on else 0.8)
+            power = _zone2_power()
+        except YamahaError as exc:
+            last_error = exc
+            time.sleep(0.6)
+            continue
+        powered = (power or "").lower() == "on"
+        if powered == on:
+            return {"zone2_power": power}
+        time.sleep(0.6)
+    if on:
+        raise YamahaError("Yamaha Zone 2 did not power on") from last_error
+    raise YamahaError("Yamaha Zone 2 did not power off") from last_error
 
 
 def _resolve_input_id(code_or_name: str, state: dict) -> str:

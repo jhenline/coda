@@ -101,7 +101,7 @@ Starting a video stops the current song or station and does not resume the queue
 
 ### Receiver
 
-The options menu talks to a Yamaha RX-V673 at `HOST` in `yamaha.py`. It can turn the main zone on or put it in standby, pick an input, and switch between 2 Channel Stereo and 7 Channel Stereo. Choosing an input while the zone is in standby does power it on.
+The options menu talks to a Yamaha RX-V673 at `HOST` in `yamaha.py`. It can turn the main zone on or put it in standby (standby also turns off Zone 2), pick an input, and switch between 2 Channel Stereo and 7 Channel Stereo. Choosing an input while the zone is in standby does power it on.
 
 When a house location marked **Attached to Yamaha receiver** is selected, or house playback starts with that location already selected, Coda tries to turn the receiver on, switch to the **4Stream** input, and set **2ch Stereo**. Failures are logged on the server and do not block playback.
 
@@ -111,7 +111,7 @@ When a house location marked **Attached to Yamaha receiver** is selected, or hou
 
 Tap a source to power on and select that input, optionally applying a **volume on select** you configure per button. Inputs with a custom label, the current input, and inputs used by a scene show first; the rest fold under **More inputs**, and that choice is remembered per receiver. Tap **Edit layout** in the footer to customize: drag buttons by the **⋮⋮** handle, use **✎** to rename a button (labels stored in Coda only), set default volume, or show/hide it, and add scenes with **+ New scene**. **Save** keeps the new order; **Cancel** (or closing the dialog) reverts it. Hidden Yamaha/Pioneer inputs appear in a **Hidden inputs** list in edit mode.
 
-Yamaha layout is saved in `yamaha_remote.json`; Pioneer layout in `pioneer_remote.json`. **Scenes** at the top of the dialog are saved in `receiver_scenes.json`. In **Edit layout**, use **+ New scene** to add one, **✎** to change label, Yamaha and Pioneer inputs, and **2ch / 7ch** sound mode. You can still edit those JSON files by hand; restart Coda after JSON or Python changes (production uvicorn has no `--reload`).
+Yamaha layout is saved in `yamaha_remote.json`; Pioneer layout in `pioneer_remote.json`. **Scenes** at the top of the dialog are saved in `receiver_scenes.json`. In **Edit layout**, use **+ New scene** to add one, **✎** to change label, Yamaha and Pioneer inputs, **2ch / 7ch** sound mode, and optionally **Turn on Zone 2** (powers Yamaha Zone 2 when that scene runs; scenes without the option leave Zone 2 unchanged). You can still edit those JSON files by hand; restart Coda after JSON or Python changes (production uvicorn has no `--reload`).
 
 Pioneer source buttons default to **factory RS-232 names** (for example TV/SAT, DVR 2). Coda does not read input names from the receiver over serial. Use **✎** to set house names (Up2Stream, CD Changer, and so on) on the correct Pioneer input codes for your unit.
 
