@@ -1,0 +1,126 @@
+{
+  "inputs": {
+    "10": {
+      "label": "",
+      "visible": false
+    },
+    "12": {
+      "label": "",
+      "visible": false
+    },
+    "14": {
+      "label": "",
+      "visible": false
+    },
+    "15": {
+      "label": "Up2Stream",
+      "visible": true
+    },
+    "16": {
+      "label": "Tascam CD 1",
+      "visible": true
+    },
+    "17": {
+      "label": "",
+      "visible": false
+    },
+    "19": {
+      "label": "",
+      "visible": false
+    },
+    "20": {
+      "label": "",
+      "visible": false
+    },
+    "21": {
+      "label": "",
+      "visible": false
+    },
+    "22": {
+      "label": "",
+      "visible": false
+    },
+    "23": {
+      "label": "",
+      "visible": false
+    },
+    "25": {
+      "label": "",
+      "visible": false
+    },
+    "26": {
+      "label": "",
+      "visible": false
+    },
+    "27": {
+      "label": "",
+      "visible": false
+    },
+    "30": {
+      "label": "",
+      "visible": false
+    },
+    "31": {
+      "label": "",
+      "visible": false
+    },
+    "33": {
+      "label": "",
+      "visible": false
+    },
+    "04": {
+      "label": "Minidisc",
+      "visible": true
+    },
+    "01": {
+      "label": "Sony CD Changer",
+      "visible": true
+    },
+    "03": {
+      "label": "Yamaha Zone 2",
+      "visible": true
+    },
+    "05": {
+      "label": "CD Changer",
+      "visible": false
+    },
+    "00": {
+      "label": "",
+      "visible": false
+    },
+    "02": {
+      "label": "",
+      "visible": false
+    },
+    "06": {
+      "label": "",
+      "visible": false
+    }
+  },
+  "order": [
+    "15",
+    "16",
+    "04",
+    "01",
+    "03",
+    "05",
+    "30",
+    "17",
+    "19",
+    "20",
+    "21",
+    "25",
+    "00",
+    "02",
+    "06",
+    "10",
+    "12",
+    "14",
+    "22",
+    "23",
+    "26",
+    "27",
+    "31",
+    "33"
+  ]
+}

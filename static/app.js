@@ -4957,12 +4957,19 @@
 
   const RC_FOLD_MIN = 3;
 
-  /** Yamaha inputs renamed on the receiver itself (e.g. AV3 → "PS3") are real devices, not defaults. */
+  /** Named sources stay on the main grid (not folded under More inputs). */
   function rcRenamedOnReceiver(section, item) {
-    if (section.kind !== "yamaha") return false;
-    const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const name = norm(item.receiver_name);
-    return Boolean(name) && name !== norm(item.id);
+    if (section.kind === "yamaha") {
+      const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const name = norm(item.receiver_name);
+      return Boolean(name) && name !== norm(item.id);
+    }
+    if (section.kind === "pioneer") {
+      const label = String(item.label || "").trim();
+      const factory = String(item.receiver_name || "").trim();
+      return Boolean(factory) && label !== factory;
+    }
+    return false;
   }
 
   function rcMoreStorageKey(section) {

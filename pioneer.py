@@ -35,17 +35,41 @@ _FN_RE = re.compile(rb"FN(\d+)")
 
 _STATUS_POLL: tuple[str, ...] = ("?P\r", "?F\r", "?V\r")
 
-# VSX-01TXH: verified on hardware (omit unsupported generic-list inputs).
-# Coda button labels; RS-232 codes from ?F after NNFN.
-PIONEER_INPUTS: tuple[tuple[str, str], ...] = (
-    ("01", "CD Changer"),
-    ("16", "Tascam 1"),
-    ("30", "Up2Stream"),
-    ("04", "Minidisc"),
-    ("03", "Zone 2 In"),
+# RS-232 FN codes and Pioneer factory names (2010 AVR chart + VSX-01TXH extras).
+# ``receiver_name`` in the UI; customize button text in pioneer_remote.json.
+# Third tuple field: shown on remote grid by default when no override.
+PIONEER_INPUT_CATALOG: tuple[tuple[str, str, bool], ...] = (
+    ("00", "Phono", False),
+    ("01", "CD", True),
+    ("02", "Tuner", False),
+    ("03", "CD-R/Tape", True),
+    ("04", "DVD", True),
+    ("05", "TV/SAT", True),
+    ("06", "SAT/CBL", False),
+    ("10", "VIDEO 1", False),
+    ("12", "MULTI CH IN", False),
+    ("14", "VIDEO 2", False),
+    ("15", "DVR/BDR", True),
+    ("16", "DVR 2", True),
+    ("17", "iPod/USB", True),
+    ("19", "HDMI 1", True),
+    ("20", "HDMI 2", True),
+    ("21", "HDMI 3", True),
+    ("22", "HDMI 4", False),
+    ("23", "HDMI 5", False),
+    ("25", "BD", True),
+    ("26", "Internet Radio", False),
+    ("27", "SIRIUS", False),
+    ("30", "Input 30", True),
+    ("31", "HDMI (cycle)", False),
+    ("33", "Adapter Port", False),
 )
 
-_INPUT_LABELS = {code: label for code, label in PIONEER_INPUTS}
+PIONEER_INPUTS: tuple[tuple[str, str], ...] = tuple(
+    (code, name) for code, name, _ in PIONEER_INPUT_CATALOG
+)
+
+_INPUT_LABELS = {code: name for code, name, _ in PIONEER_INPUT_CATALOG}
 
 _lock = threading.Lock()
 
@@ -338,8 +362,13 @@ def nudge_volume(delta: int) -> dict:
 
 
 def _default_remote_config() -> dict:
-    order = [code for code, _ in PIONEER_INPUTS]
-    return {"inputs": {}, "order": order}
+    order = [code for code, _, _ in PIONEER_INPUT_CATALOG]
+    inputs = {
+        code: {"visible": visible}
+        for code, _, visible in PIONEER_INPUT_CATALOG
+        if not visible
+    }
+    return {"inputs": inputs, "order": order}
 
 
 def load_remote_config() -> dict:
@@ -399,15 +428,17 @@ def _merge_remote_layout(state: dict, cfg: dict) -> dict:
     order: list[str] = list(cfg.get("order") or [])
     current = _norm_input_id(state.get("input"))
     all_inputs: list[dict] = []
-    for code, default_label in PIONEER_INPUTS:
+    for code, receiver_name, default_visible in PIONEER_INPUT_CATALOG:
         iid = _norm_input_id(code)
         ov = overrides.get(iid) if isinstance(overrides.get(iid), dict) else {}
         if overrides.get(code) and not ov:
             ov = overrides.get(code) if isinstance(overrides.get(code), dict) else {}
-        receiver_name = default_label
         custom_label = (ov.get("label") or "").strip()
         label = custom_label or receiver_name
-        visible = ov.get("visible") if "visible" in ov else True
+        if "visible" in ov:
+            visible = bool(ov["visible"])
+        else:
+            visible = default_visible
         vol = ov.get("volume")
         entry = {
             "id": iid,

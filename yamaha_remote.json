@@ -4,15 +4,15 @@
       "label": "Up2Stream",
       "visible": true
     },
-    "AV4": {
-      "label": "",
-      "visible": true
-    },
     "AV2": {
-      "label": "",
+      "label": "Tascam CD 1",
       "visible": true
     },
     "AV3": {
+      "label": "Tascam CD 2",
+      "visible": true
+    },
+    "AV4": {
       "label": "",
       "visible": true
     },
@@ -65,9 +65,9 @@
   },
   "order": [
     "AV1",
-    "AV4",
     "AV2",
     "AV3",
+    "AV4",
     "AUDIO2",
     "HDMI3",
     "HDMI1",
