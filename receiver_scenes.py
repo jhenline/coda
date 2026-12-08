@@ -96,6 +96,7 @@ def normalize_scenes(cfg: dict) -> dict:
         label = (item.get("label") or "").strip()
         if not label:
             raise ValueError(f"Scene {sid} requires a label")
+        note = (item.get("note") or "").strip()[:80]
         yamaha = item.get("yamaha")
         pioneer = item.get("pioneer")
         if not isinstance(yamaha, dict) or not isinstance(pioneer, dict):
@@ -116,6 +117,7 @@ def normalize_scenes(cfg: dict) -> dict:
         by_id[sid] = {
             "id": sid,
             "label": label[:40],
+            "note": note,
             "yamaha": {"input": y_in[:32], "zone2": zone2},
             "pioneer": {"input": p_code},
             "program": program,

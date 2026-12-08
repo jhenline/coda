@@ -5278,6 +5278,20 @@
     labelWrap.append(labelTitle, labelInput);
     panel.append(labelWrap);
 
+    const noteWrap = document.createElement("label");
+    noteWrap.className = "field";
+    const noteTitle = document.createElement("span");
+    noteTitle.textContent = "Note";
+    const noteInput = document.createElement("input");
+    noteInput.type = "text";
+    noteInput.name = "scene-note";
+    noteInput.value = scene.note || "";
+    noteInput.maxLength = 80;
+    noteInput.placeholder = "Shown under button (optional)";
+    noteInput.autocomplete = "off";
+    noteWrap.append(noteTitle, noteInput);
+    panel.append(noteWrap);
+
     const yamahaWrap = document.createElement("label");
     yamahaWrap.className = "field";
     const yamahaTitle = document.createElement("span");
@@ -5381,11 +5395,13 @@
     const base = rcScenes.find((item) => item.id === id);
     if (!id || !base) return null;
     const labelEl = cell.querySelector('[name="scene-label"]');
+    const noteEl = cell.querySelector('[name="scene-note"]');
     const yamahaEl = cell.querySelector('[name="yamaha-input"]');
     const pioneerEl = cell.querySelector('[name="pioneer-input"]');
     const programEl = cell.querySelector(`[name="scene-program-${id}"]:checked`);
     const label = labelEl ? labelEl.value.trim() : base.label;
     if (!label) return null;
+    const note = noteEl ? noteEl.value.trim().slice(0, 80) : (base.note || "").trim();
     const yamahaInput = yamahaEl ? yamahaEl.value.trim() : (base.yamaha && base.yamaha.input) || "";
     const pioneerInput = pioneerEl ? pioneerEl.value.trim() : (base.pioneer && base.pioneer.input) || "";
     if (!yamahaInput || !pioneerInput) return null;
@@ -5398,6 +5414,7 @@
     return {
       id,
       label,
+      note,
       yamaha: { input: yamahaInput, zone2 },
       pioneer: { input: pioneerInput },
       program,
@@ -5464,7 +5481,15 @@
       editBtn.disabled = blocked || !rcEditMode;
       wrap.append(btn, editBtn);
       head.append(handle, wrap);
-      cell.append(head, buildRcSceneSettingsPanel(scene));
+      cell.append(head);
+      const sceneNote = (scene.note || "").trim();
+      if (sceneNote) {
+        const noteEl = document.createElement("span");
+        noteEl.className = "receiver-scene-note";
+        noteEl.textContent = sceneNote;
+        cell.append(noteEl);
+      }
+      cell.append(buildRcSceneSettingsPanel(scene));
       rcScenesGrid.appendChild(cell);
     }
     if (rcScenesReorderCfg.mode) {

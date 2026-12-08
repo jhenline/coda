@@ -3,6 +3,7 @@
     {
       "id": "up2stream",
       "label": "Up2Stream",
+      "note": "",
       "yamaha": {
         "input": "AV1",
         "zone2": false
@@ -15,6 +16,7 @@
     {
       "id": "scene-2",
       "label": "CD Tascam 1",
+      "note": "Play Tascam CD transport 1 in living room and whole house.",
       "yamaha": {
         "input": "AV2",
         "zone2": false
@@ -27,6 +29,7 @@
     {
       "id": "scene",
       "label": "Minidisc",
+      "note": "",
       "yamaha": {
         "input": "AV4",
         "zone2": false
@@ -39,6 +42,7 @@
     {
       "id": "tape",
       "label": "Cassette Deck",
+      "note": "",
       "yamaha": {
         "input": "AUDIO2",
         "zone2": true

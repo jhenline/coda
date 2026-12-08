@@ -412,6 +412,7 @@ class ReceiverScenePioneerBody(BaseModel):
 class ReceiverSceneEntryBody(BaseModel):
     id: str = Field(min_length=1, max_length=32)
     label: str = Field(min_length=1, max_length=40)
+    note: str = Field(default="", max_length=80)
     yamaha: ReceiverSceneYamahaBody
     pioneer: ReceiverScenePioneerBody
     program: str = Field(min_length=1, max_length=32)
