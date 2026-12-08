@@ -3124,6 +3124,12 @@
       .join("");
   }
 
+  function albumBrowseLabel(album, withYear) {
+    const title = album.title || "";
+    if (withYear && album.year != null) return `${title} (${album.year})`;
+    return title;
+  }
+
   function renderAlbums(rows) {
     albumRows = Array.isArray(rows) ? rows : [];
     artistRows = [];
@@ -3154,10 +3160,12 @@
                 : escapeHtml(album.artist || "—")
             }</td>`
           : "";
+        const showAlbumYear = Boolean(libraryView.artistId);
+        const albumLabel = albumBrowseLabel(album, showAlbumYear);
         return `
           <tr>
             <td data-col="art">${coverHtml(album.id, album.cover, "row")}</td>
-            <td data-col="album"><button type="button" class="browse-link" data-browse="album" data-id="${album.id}" data-name="${escapeHtml(album.title)}" data-artist-id="${album.artist_id || ""}" data-artist-name="${escapeHtml(album.artist || "")}">${escapeHtml(album.title)}</button></td>
+            <td data-col="album"><button type="button" class="browse-link" data-browse="album" data-id="${album.id}" data-name="${escapeHtml(albumLabel)}" data-artist-id="${album.artist_id || ""}" data-artist-name="${escapeHtml(album.artist || "")}">${escapeHtml(albumLabel)}</button></td>
             ${artistCell}
             <td data-col="tracks">${count}</td>
             <td data-col="actions">

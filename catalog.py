@@ -1460,7 +1460,14 @@ def list_albums(
             sql = """
                 SELECT al.id, al.title, al.album_artist_id, al.cover, a.name AS artist,
                     (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
-                    (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id AND t.verified = 0) AS unverified_count
+                    (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id AND t.verified = 0) AS unverified_count,
+                    (SELECT CASE
+                        WHEN (SELECT COUNT(DISTINCT t.year) FROM tracks t
+                              WHERE t.album_id = al.id AND t.year IS NOT NULL) = 1
+                        THEN (SELECT MIN(t.year) FROM tracks t
+                              WHERE t.album_id = al.id AND t.year IS NOT NULL)
+                        ELSE NULL
+                     END) AS album_year
                 FROM albums al
                 LEFT JOIN artists a ON a.id = al.album_artist_id
             """
@@ -1493,6 +1500,7 @@ def list_albums(
                     "track_count": row["track_count"],
                     "unverified_count": row["unverified_count"],
                     "cover": row["cover"],
+                    "year": row["album_year"],
                 }
                 for row in rows
             ]
