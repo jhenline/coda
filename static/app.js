@@ -2775,11 +2775,9 @@
   function placePlayerBar() {
     const dock = playerDock || playerBar;
     if (!dock) return;
-    const playing = Boolean(playingId || currentStation || currentYoutube);
     const hero = document.querySelector(".hero");
-    const anchor = playing ? hero : sourceSection;
-    if (anchor && anchor.nextElementSibling !== dock) {
-      anchor.insertAdjacentElement("afterend", dock);
+    if (hero && hero.nextElementSibling !== dock) {
+      hero.insertAdjacentElement("afterend", dock);
     }
     syncPlayerDock();
   }
