@@ -5342,6 +5342,44 @@
     pioneerWrap.append(pioneerTitle, pioneerSelect);
     panel.append(pioneerWrap);
 
+    const yamahaVolWrap = document.createElement("label");
+    yamahaVolWrap.className = "field";
+    const yamahaVolTitle = document.createElement("span");
+    yamahaVolTitle.textContent = "Yamaha volume on select";
+    const yamahaVolInput = document.createElement("input");
+    yamahaVolInput.type = "number";
+    yamahaVolInput.name = "yamaha-volume";
+    yamahaVolInput.min = "0";
+    yamahaVolInput.max = "100";
+    yamahaVolInput.step = "1";
+    const yamahaVol =
+      scene.yamaha && scene.yamaha.volume !== undefined && scene.yamaha.volume !== null
+        ? String(scene.yamaha.volume)
+        : "";
+    yamahaVolInput.value = yamahaVol;
+    yamahaVolInput.placeholder = "Leave blank";
+    yamahaVolWrap.append(yamahaVolTitle, yamahaVolInput);
+    panel.append(yamahaVolWrap);
+
+    const pioneerVolWrap = document.createElement("label");
+    pioneerVolWrap.className = "field";
+    const pioneerVolTitle = document.createElement("span");
+    pioneerVolTitle.textContent = "Pioneer volume on select";
+    const pioneerVolInput = document.createElement("input");
+    pioneerVolInput.type = "number";
+    pioneerVolInput.name = "pioneer-volume";
+    pioneerVolInput.min = "0";
+    pioneerVolInput.max = "100";
+    pioneerVolInput.step = "1";
+    const pioneerVol =
+      scene.pioneer && scene.pioneer.volume !== undefined && scene.pioneer.volume !== null
+        ? String(scene.pioneer.volume)
+        : "";
+    pioneerVolInput.value = pioneerVol;
+    pioneerVolInput.placeholder = "Leave blank";
+    pioneerVolWrap.append(pioneerVolTitle, pioneerVolInput);
+    panel.append(pioneerVolWrap);
+
     const programFieldset = document.createElement("fieldset");
     programFieldset.className = "receiver-scene-program";
     const programLegend = document.createElement("legend");
@@ -5411,12 +5449,26 @@
         : base.program || SOUND_2CH;
     const zone2El = cell.querySelector('[name="yamaha-zone2"]');
     const zone2 = zone2El ? zone2El.checked : Boolean(base.yamaha && base.yamaha.zone2);
+    const yamahaOut = { input: yamahaInput, zone2 };
+    const yamahaVolEl = cell.querySelector('[name="yamaha-volume"]');
+    const yamahaVolRaw = yamahaVolEl ? yamahaVolEl.value.trim() : "";
+    if (yamahaVolRaw !== "") {
+      const vol = Number(yamahaVolRaw);
+      if (Number.isFinite(vol)) yamahaOut.volume = Math.max(0, Math.min(100, Math.round(vol)));
+    }
+    const pioneerOut = { input: pioneerInput };
+    const pioneerVolEl = cell.querySelector('[name="pioneer-volume"]');
+    const pioneerVolRaw = pioneerVolEl ? pioneerVolEl.value.trim() : "";
+    if (pioneerVolRaw !== "") {
+      const vol = Number(pioneerVolRaw);
+      if (Number.isFinite(vol)) pioneerOut.volume = Math.max(0, Math.min(100, Math.round(vol)));
+    }
     return {
       id,
       label,
       note,
-      yamaha: { input: yamahaInput, zone2 },
-      pioneer: { input: pioneerInput },
+      yamaha: yamahaOut,
+      pioneer: pioneerOut,
       program,
     };
   }
@@ -5556,15 +5608,27 @@
     setRcSectionBusy(RC_PIONEER, true);
     const errors = [];
     let yamahaSelectOk = false;
+    const yamahaVol =
+      scene.yamaha && scene.yamaha.volume !== undefined && scene.yamaha.volume !== null
+        ? Number(scene.yamaha.volume)
+        : null;
+    const pioneerVol =
+      scene.pioneer && scene.pioneer.volume !== undefined && scene.pioneer.volume !== null
+        ? Number(scene.pioneer.volume)
+        : null;
+    const yamahaSelectBody = { input: yamahaInputId };
+    if (Number.isFinite(yamahaVol)) yamahaSelectBody.volume = Math.round(yamahaVol);
+    const pioneerSelectBody = { input: pioneerInput };
+    if (Number.isFinite(pioneerVol)) pioneerSelectBody.volume = Math.round(pioneerVol);
     try {
       const [yamahaResult, pioneerResult] = await Promise.allSettled([
         api(RC_YAMAHA.selectPath, {
           method: "POST",
-          body: JSON.stringify({ input: yamahaInputId }),
+          body: JSON.stringify(yamahaSelectBody),
         }),
         api(RC_PIONEER.selectPath, {
           method: "POST",
-          body: JSON.stringify({ input: pioneerInput }),
+          body: JSON.stringify(pioneerSelectBody),
         }),
       ]);
       if (yamahaResult.status === "fulfilled") {

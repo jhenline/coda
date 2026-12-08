@@ -6,23 +6,27 @@
       "note": "",
       "yamaha": {
         "input": "AV1",
-        "zone2": false
+        "zone2": false,
+        "volume": 35
       },
       "pioneer": {
-        "input": "15"
+        "input": "15",
+        "volume": 65
       },
       "program": "2ch Stereo"
     },
     {
       "id": "scene-2",
       "label": "CD Tascam 1",
-      "note": "Play Tascam CD transport 1 in living room and whole house.",
+      "note": "",
       "yamaha": {
         "input": "AV2",
-        "zone2": false
+        "zone2": false,
+        "volume": 35
       },
       "pioneer": {
-        "input": "16"
+        "input": "16",
+        "volume": 65
       },
       "program": "7ch Stereo"
     },
@@ -32,10 +36,12 @@
       "note": "",
       "yamaha": {
         "input": "AV4",
-        "zone2": false
+        "zone2": false,
+        "volume": 35
       },
       "pioneer": {
-        "input": "04"
+        "input": "04",
+        "volume": 65
       },
       "program": "2ch Stereo"
     },
@@ -45,10 +51,12 @@
       "note": "",
       "yamaha": {
         "input": "AUDIO2",
-        "zone2": true
+        "zone2": true,
+        "volume": 35
       },
       "pioneer": {
-        "input": "03"
+        "input": "03",
+        "volume": 65
       },
       "program": "2ch Stereo"
     }

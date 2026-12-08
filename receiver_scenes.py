@@ -17,6 +17,20 @@ MAX_SCENES = 24
 _SCENE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
 
+def _optional_scene_volume(raw) -> int | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, bool):
+        return None
+    try:
+        vol = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not vol == vol:  # NaN
+        return None
+    return max(0, min(100, round(vol)))
+
+
 def normalize_scene_id(raw: str) -> str | None:
     sid = (raw or "").strip().lower()
     if not sid or not _SCENE_ID_RE.match(sid):
@@ -114,12 +128,20 @@ def normalize_scenes(cfg: dict) -> dict:
         if program not in VALID_PROGRAMS:
             raise ValueError(f"Scene {sid} program must be 2ch Stereo or 7ch Stereo")
         zone2 = bool(yamaha.get("zone2"))
+        yamaha_out: dict = {"input": y_in[:32], "zone2": zone2}
+        y_vol = _optional_scene_volume(yamaha.get("volume"))
+        if y_vol is not None:
+            yamaha_out["volume"] = y_vol
+        pioneer_out: dict = {"input": p_code}
+        p_vol = _optional_scene_volume(pioneer.get("volume"))
+        if p_vol is not None:
+            pioneer_out["volume"] = p_vol
         by_id[sid] = {
             "id": sid,
             "label": label[:40],
             "note": note,
-            "yamaha": {"input": y_in[:32], "zone2": zone2},
-            "pioneer": {"input": p_code},
+            "yamaha": yamaha_out,
+            "pioneer": pioneer_out,
             "program": program,
         }
     if not by_id:
