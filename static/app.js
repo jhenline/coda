@@ -203,6 +203,7 @@
   let remotePollTimer = null;
   let ignoreRemoteStopUntil = 0;
   let remotePlayStartedAt = 0;
+  let houseMediaOrigin = "";
   let remoteStuckPollCount = 0;
   let lastRemoteStatusError = "";
   let remoteDurationSecs = 0;
@@ -2170,15 +2171,27 @@
     }
   }
 
+  function houseFetchOrigin() {
+    return (houseMediaOrigin || window.location.origin).replace(/\/$/, "");
+  }
+
   function stuckFetchMessage() {
-    const origin = window.location.origin;
+    const origin = houseFetchOrigin();
+    let portLabel = "the correct port";
+    try {
+      const u = new URL(origin);
+      if (u.port) portLabel = `port ${u.port}`;
+      else portLabel = u.protocol === "https:" ? "port 443" : "port 80";
+    } catch {
+      /* keep default */
+    }
     const host =
       syncHostDevice() ||
       playerDevices.find((d) => d.id === playerGroupHostId);
     const name = host ? host.name : "the UP2STREAM";
     return (
       `UP2STREAM accepted Play but cannot fetch ${origin}. ` +
-      `Allow ${name} to reach this host on port 8765.`
+      `Allow ${name} to reach that host on ${portLabel}.`
     );
   }
 
@@ -2201,6 +2214,7 @@
     if (!outputIsRemote() || (!playingId && !currentYoutube)) return;
     try {
       const data = await api("/api/player/playback");
+      if (data.house_media_origin) houseMediaOrigin = data.house_media_origin;
       if (data.group_host_id) playerGroupHostId = data.group_host_id;
       if (typeof data.selection_locked === "boolean") {
         houseSelectionLocked = data.selection_locked;

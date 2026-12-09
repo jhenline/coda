@@ -85,7 +85,27 @@ sudo ln -sf /etc/nginx/sites-available/winnowtunes /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Keep the systemd unit on `HOST=127.0.0.1` when using nginx.
+Keep the systemd unit on `HOST=127.0.0.1` when using nginx on the same host, or use
+`0.0.0.0:8765` when the app must accept LAN media fetches from UP2STREAM devices.
+
+### Reverse proxy (NPM, nginx) and house speakers
+
+Browsers can use a friendly name (for example `http://coda.example.local` on port 80).
+UP2STREAM devices still need a URL they can open on the LAN—usually the app’s IP and port,
+not the proxy hostname.
+
+In `/opt/winnowtunes/.env` set:
+
+```bash
+MEDIA_BASE_URL=http://192.168.1.128:8765
+```
+
+(replace with your Coda host). Restart `winnowtunes`, hard-refresh the browser. House play
+from the proxy URL will instruct speakers to download from `MEDIA_BASE_URL` instead of
+`window.location.origin`. Ensure port **8765** is reachable from speakers on that IP.
+
+If speaker media ever goes through the proxy, forward `X-Forwarded-For` / `X-Real-IP` and
+disable buffering for `/api/media` (see `deploy/nginx-winnowtunes.conf`).
 
 ## 5. Updates
 

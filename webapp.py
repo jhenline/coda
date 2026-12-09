@@ -1035,17 +1035,41 @@ def _run_on_selected(profile_id: str, fn: Callable[[dict], Any]) -> dict:
     return {"ok": True, "device_ids": ok, "errors": errors}
 
 
-def _media_origin(base: str) -> str:
+def _parse_media_origin(base: str) -> str:
     parsed = urllib.parse.urlparse((base or "").strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise HTTPException(
-            400, "media_base_url must be an origin like http://192.168.1.128:8765"
-        )
+        raise ValueError("media_base_url must be an origin like http://192.168.1.128:8765")
     if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise HTTPException(
-            400, "media_base_url must be an origin like http://192.168.1.128:8765"
-        )
+        raise ValueError("media_base_url must be an origin like http://192.168.1.128:8765")
     return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def _media_origin(base: str) -> str:
+    try:
+        return _parse_media_origin(base)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+def _configured_media_base_url() -> str | None:
+    raw = (os.environ.get("MEDIA_BASE_URL") or "").strip()
+    if not raw:
+        return None
+    try:
+        return _parse_media_origin(raw)
+    except ValueError:
+        print(f"  [house] invalid MEDIA_BASE_URL: {raw!r}", file=sys.stderr)
+        return None
+
+
+def _effective_media_base_url(client_base: str) -> str:
+    try:
+        pinned = _configured_media_base_url()
+        if pinned:
+            return pinned
+        return _parse_media_origin(client_base)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 def _abs_media_url(base: str, song_id: str) -> str:
@@ -1077,6 +1101,32 @@ def _request_ip(request: Request) -> str | None:
     return None
 
 
+def _device_host_ips() -> set[str]:
+    ips: set[str] = set()
+    for device in _player_config()["devices"]:
+        ip = _host_ip(device.get("host"))
+        if ip:
+            ips.add(ip)
+    return ips
+
+
+def _media_fetch_client_ip(request: Request) -> str | None:
+    """Client IP for speaker media fetches (honors proxy headers when peer is not a device)."""
+    device_ips = _device_host_ips()
+    peer = _request_ip(request)
+    if peer and peer in device_ips:
+        return peer
+    forwarded = request.headers.get("x-forwarded-for", "")
+    for part in forwarded.split(","):
+        ip = part.strip()
+        if ip in device_ips:
+            return ip
+    if peer:
+        return peer
+    real = request.headers.get("x-real-ip", "").strip()
+    return real or None
+
+
 def _log_house_event(event: str, **fields: Any) -> None:
     payload = {
         "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1103,7 +1153,7 @@ def _session_fetched_ids(profile_id: str) -> set[str]:
 
 
 def _note_media_fetch(request: Request, song_id: str | None = None) -> None:
-    client = _request_ip(request)
+    client = _media_fetch_client_ip(request)
     if not client:
         return
     from profiles import device_lock_owner
@@ -1133,12 +1183,15 @@ def _player_flags(profile_id: str) -> dict[str, Any]:
     else:
         media_fetched = bool(selected_ids and fetched.intersection(selected_ids))
     sess = session_state_view(profile_id)
+    pinned = _configured_media_base_url()
+    house_media_origin = pinned or (sess.get("media_base_url") or None)
     return {
         "session_profile_id": profile_id,
         "song_id": sess.get("song_id"),
         "queue": list(sess.get("queue_ids") or []),
         "queue_items": [dict(item) for item in (sess.get("queue_items") or [])],
         "media_fetched": media_fetched,
+        "house_media_origin": house_media_origin,
         "selected_ids": [d["id"] for d in selected],
         "session_kind": sess.get("kind"),
         "selection_locked": _house_selection_locked(profile_id),
@@ -2272,7 +2325,8 @@ def api_player_play(request: Request, body: PlayerPlayBody):
     path = resolve_path_by_id(body.song_id)
     if not path or not os.path.isfile(path):
         raise HTTPException(404, "Song not found")
-    media_url = _abs_media_url(body.media_base_url, body.song_id)
+    media_base = _effective_media_base_url(body.media_base_url)
+    media_url = _abs_media_url(media_base, body.song_id)
     device_ids = [d["id"] for d in _require_selected_devices(profile_id)]
     try:
         acquire_device_locks(profile_id, device_ids, takeover=body.takeover)
@@ -2294,7 +2348,7 @@ def api_player_play(request: Request, body: PlayerPlayBody):
         profile_id,
         body.song_id,
         media_url,
-        body.media_base_url,
+        media_base,
         body.queue,
         takeover=body.takeover,
         skip_acquire=True,
@@ -2302,7 +2356,7 @@ def api_player_play(request: Request, body: PlayerPlayBody):
     _log_house_event(
         "play",
         song_id=body.song_id,
-        media_base_url=body.media_base_url,
+        media_base_url=media_base,
         queue_len=len(remaining),
         profile_id=profile_id,
     )
@@ -3075,7 +3129,7 @@ def api_youtube_play(request: Request, body: YouTubePlayBody):
     }
     if body.output == "up2stream":
         speaker_path = f"/api/youtube/stream/{item['id']}" if speaker_stream else file_path
-        media_url = f"{_media_origin(body.media_base_url)}{speaker_path}"
+        media_url = f"{_effective_media_base_url(body.media_base_url)}{speaker_path}"
         device_ids = [d["id"] for d in _require_selected_devices(profile_id)]
         acquire_device_locks(profile_id, device_ids)
         _clear_house_library(profile_id)
@@ -3155,7 +3209,7 @@ def api_youtube_seek(request: Request, body: YouTubeSeekBody):
     profile_id = _pid(request)
     start = _youtube_stream_start(body.video_id, body.seconds)
     media_url = (
-        f"{_media_origin(body.media_base_url)}"
+        f"{_effective_media_base_url(body.media_base_url)}"
         f"/api/youtube/stream/{body.video_id}?start={start:.1f}"
     )
     device_ids = [d["id"] for d in _require_selected_devices(profile_id)]
