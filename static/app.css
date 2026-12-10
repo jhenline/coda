@@ -2316,7 +2316,84 @@ body::before {
 .row-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+/* Icon-only row actions (play, shuffle, queue, edit): quiet until the row is hovered. */
+.icon-action {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: max(1.9rem, var(--tap-min));
+  height: max(1.9rem, var(--tap-min));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  opacity: 0.55;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.icon-action svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-action svg .fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.songs tbody tr:hover .icon-action,
+.icon-action:focus-visible {
+  opacity: 0.9;
+}
+
+.icon-action:hover {
+  opacity: 1;
+  background: var(--accent-faint);
+}
+
+.songs tbody tr:hover .icon-action.primary,
+.songs tbody tr.is-playing .icon-action.primary,
+.icon-action.primary:focus-visible {
+  opacity: 1;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.icon-action.primary:hover {
+  background: var(--accent-deep);
+}
+
+.icon-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.icon-action:disabled {
+  cursor: default;
+}
+
+@media (hover: none) {
+  .icon-action {
+    opacity: 0.85;
+  }
+
+  .icon-action.primary {
+    opacity: 1;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
 }
 
 .year-input {
