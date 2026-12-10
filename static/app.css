@@ -3632,3 +3632,127 @@ html.player-widget.player-dock-collapsed .player-top,
 html.player-widget.player-dock-collapsed .player-controls {
   flex-wrap: wrap;
 }
+
+/* ---- Desktop player layout ----
+ * Fine-pointer screens wider than 900px: Now Playing, transport controls and the
+ * queue share one card, with the queue in its own column. Touch devices and
+ * narrow windows (the iPad / docked layouts above) never match this query.
+ */
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+  /* 1. One card: Now Playing + controls on the left, queue on the right */
+  .player-dock {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas:
+      "now  queue"
+      "ctrl queue";
+    margin-bottom: 1rem;
+    background: var(--walnut);
+    color: var(--walnut-ink);
+    box-shadow: var(--shadow);
+  }
+  .player-dock:not(:has(.queue-panel:not([hidden]))) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "now" "ctrl";
+  }
+  .player-dock:has(.now-box[hidden]) {
+    grid-template-areas: "ctrl queue" "ctrl queue";
+  }
+
+  .now-box {
+    grid-area: now;
+    margin: 0;
+    box-shadow: none;
+    background: transparent;
+    padding-bottom: 0.4rem;
+  }
+
+  /* 2. Fold the controls bar into the card */
+  .player-bar {
+    display: contents;
+  }
+  .player-top {
+    grid-area: ctrl;
+    align-self: end;
+    padding: 0 0.95rem 0.85rem;
+  }
+  .browser-volume {
+    max-width: 16rem;
+  }
+  .browser-volume .volume-slider {
+    max-width: none;
+  }
+
+  /* Queue column: matches the left column's height and scrolls inside it */
+  .queue-panel {
+    grid-area: queue;
+    height: 0;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.85rem 0.95rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    box-sizing: border-box;
+  }
+  .queue-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* 3. Bigger art, artist under the title, album · year on one line */
+  .now-box-art .art {
+    width: 8.5rem;
+    height: 8.5rem;
+  }
+  .now-box-main {
+    align-items: flex-start;
+  }
+  .now-box-copy {
+    grid-template-columns: max-content 1fr;
+    column-gap: 0;
+    align-content: start;
+  }
+  .now-box-kicker-row { grid-row: 1; grid-column: 1 / -1; }
+  .now-box-rating {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin: 0 2.2rem 0 0;
+    position: relative;
+  }
+  .now-box-title { grid-row: 2; grid-column: 1 / -1; margin-top: 0.35rem; }
+  .now-box-artist { grid-row: 3; grid-column: 1 / -1; font-weight: 600; font-size: 1rem; color: var(--walnut-ink); }
+  .now-box-album { grid-row: 4; grid-column: 1; }
+  .now-box-year { grid-row: 4; grid-column: 2; }
+  .now-box-album:not([hidden]) + .now-box-year::before { content: "\00a0·\00a0"; }
+  .now-box-ratings-others { grid-row: 5; grid-column: 1 / -1; }
+  .now-box-own { grid-row: 6; grid-column: 1 / -1; }
+  .now-box-own-actions { grid-row: 7; grid-column: 1 / -1; }
+
+  /* 4. Queue scanning: current-track highlight, x only on hover */
+  .queue-item {
+    border-radius: 4px;
+    padding-right: 0.25rem;
+  }
+  .queue-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .queue-item.is-current {
+    background: var(--accent-wash);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .queue-play {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.95rem;
+  }
+  .queue-item .btn {
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  .queue-item:hover .btn,
+  .queue-item:focus-within .btn {
+    opacity: 1;
+  }
+}
