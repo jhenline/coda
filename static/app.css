@@ -3756,3 +3756,96 @@ html.player-widget.player-dock-collapsed .player-controls {
     opacity: 1;
   }
 }
+
+/* ---- Touch landscape player layout ----
+ * Tablets in landscape (e.g. iPad Pro 11" at 1194px): the docked player puts the
+ * queue beside the track details so the dock stays short. Portrait is unchanged.
+ */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 1000px) {
+  html.player-docked:not(.player-dock-collapsed) .player-dock {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas:
+      "now  queue"
+      "ctrl queue";
+  }
+  html.player-docked:not(.player-dock-collapsed) .player-dock:not(:has(.queue-panel:not([hidden]))) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "now" "ctrl";
+  }
+  html.player-docked:not(.player-dock-collapsed) .player-dock:has(.now-box[hidden]) {
+    grid-template-areas: "ctrl queue" "ctrl queue";
+  }
+
+  html.player-docked:not(.player-dock-collapsed) .now-box {
+    grid-area: now;
+    padding-bottom: 0.35rem;
+  }
+  html.player-docked:not(.player-dock-collapsed) .player-bar {
+    display: contents;
+  }
+  html.player-docked:not(.player-dock-collapsed) .player-top {
+    grid-area: ctrl;
+    align-self: end;
+    padding: 0 0.95rem 0.75rem;
+  }
+
+  html.player-docked:not(.player-dock-collapsed) .queue-panel {
+    grid-area: queue;
+    height: 0;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.75rem 0.95rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    box-sizing: border-box;
+  }
+  html.player-docked:not(.player-dock-collapsed) .queue-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* Track details: larger art, ratings beside the kicker, album · year on one line */
+  html.player-docked:not(.player-dock-collapsed) .now-box-art .art {
+    width: 6.5rem;
+    height: 6.5rem;
+  }
+  html.player-docked:not(.player-dock-collapsed) .now-box-main {
+    align-items: flex-start;
+  }
+  html.player-docked:not(.player-dock-collapsed) .now-box-copy {
+    grid-template-columns: max-content 1fr;
+    column-gap: 0;
+    align-content: start;
+  }
+  html.player-docked:not(.player-dock-collapsed) .now-box-kicker-row { grid-row: 1; grid-column: 1 / -1; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-rating {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    align-self: center;
+    justify-self: end;
+    margin: 0 6.25rem 0 0;
+    position: relative;
+  }
+  html.player-docked:not(.player-dock-collapsed) .now-box-title { grid-row: 2; grid-column: 1 / -1; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-artist { grid-row: 3; grid-column: 1 / -1; font-weight: 600; font-size: 1rem; color: var(--walnut-ink); }
+  html.player-docked:not(.player-dock-collapsed) .now-box-album { grid-row: 4; grid-column: 1; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-year { grid-row: 4; grid-column: 2; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-album:not([hidden]) + .now-box-year::before { content: "\00a0·\00a0"; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-ratings-others { grid-row: 5; grid-column: 1 / -1; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-own { grid-row: 6; grid-column: 1 / -1; }
+  html.player-docked:not(.player-dock-collapsed) .now-box-own-actions { grid-row: 7; grid-column: 1 / -1; }
+
+  /* Queue: current track highlight; × stays visible (no hover on touch) */
+  html.player-docked .queue-item {
+    border-radius: 4px;
+  }
+  html.player-docked .queue-item.is-current {
+    background: var(--accent-wash);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  html.player-docked .queue-play {
+    padding-left: 0.5rem;
+  }
+}
