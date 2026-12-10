@@ -1408,11 +1408,31 @@
     }
     if (res.status === 409 && data && data.detail && typeof data.detail === "object") {
       const d = data.detail;
+      // The server also bumps the revision when a house play moves its index,
+      // so a conflict can carry an older index than the one we just moved to.
+      // Keep our current song and re-push it on the fresh revision.
+      const localIndex = queueIndex;
+      const localCurrentId = queue[localIndex] ? queue[localIndex].id : null;
       applyServerQueueState({
         items: d.items,
         index: d.index,
         revision: d.revision,
       });
+      if (localCurrentId) {
+        const keep =
+          queue[localIndex] && queue[localIndex].id === localCurrentId
+            ? localIndex
+            : queue.findIndex((item) => item.id === localCurrentId);
+        if (keep >= 0 && keep !== queueIndex) {
+          queueIndex = keep;
+          try {
+            localStorage.setItem(queueStorageKey(), JSON.stringify({ items: queue, index: queueIndex }));
+          } catch {
+            /* storage full; the queue still works for this page view */
+          }
+          queueNeedsSync = true;
+        }
+      }
       renderQueue();
     }
   }
