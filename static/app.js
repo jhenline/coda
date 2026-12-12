@@ -3200,6 +3200,42 @@
       .join("");
   }
 
+  const ALBUM_RATING_SCALE = [
+    [1, "Poor / Remove", "Actively dislike it; not worth taking up space in your library or on a shelf."],
+    [2, "Mediocre / Skippable", "Has one or two decent moments, but rarely worth playing all the way through."],
+    [3, "Good / Solid", "Worth keeping for a handful of standout songs, even if the rest is just okay."],
+    [4, "Great / Strong Rotation", "Mostly great tracks with only minor flaws; you are always happy to put it on."],
+    [5, "Essential / All-Time Favorite", "No skips; an album you return to regularly and consider a personal classic."],
+  ];
+
+  function albumStarsInner(album) {
+    const current = Number(album.rating) || 0;
+    return ALBUM_RATING_SCALE.map(([n, label, meaning]) => {
+      const on = n <= current;
+      const tip = `${n} ★ — ${label}\n${meaning}${n === current ? "\n(Click again to clear)" : ""}`;
+      return `<button type="button" class="album-star${on ? " on" : ""}" data-action="rate-album" data-id="${album.id}" data-stars="${n}" title="${escapeHtml(tip)}" aria-label="${n} stars: ${escapeHtml(label)}" aria-pressed="${n === current}">${on ? "★" : "☆"}</button>`;
+    }).join("");
+  }
+
+  function albumStarsHtml(album) {
+    return `<span class="album-stars" role="group" aria-label="Album rating">${albumStarsInner(album)}</span>`;
+  }
+
+  async function rateAlbum(btn) {
+    const albumId = Number(btn.dataset.id);
+    const album = albumRows.find((row) => row.id === albumId);
+    if (!album) return;
+    const stars = Number(btn.dataset.stars);
+    const next = Number(album.rating) === stars ? null : stars;
+    const data = await api(`/api/library/albums/${albumId}/rating`, {
+      method: "PUT",
+      body: JSON.stringify({ rating: next }),
+    });
+    album.rating = data?.rating ?? null;
+    const group = btn.closest(".album-stars");
+    if (group) group.innerHTML = albumStarsInner(album);
+  }
+
   function albumBrowseLabel(album, withYear) {
     const title = album.title || "";
     if (withYear && album.year != null) return `${title} (${album.year})`;
@@ -3241,7 +3277,7 @@
         return `
           <tr>
             <td data-col="art">${coverHtml(album.id, album.cover, "row")}</td>
-            <td data-col="album"><button type="button" class="browse-link" data-browse="album" data-id="${album.id}" data-name="${escapeHtml(albumLabel)}" data-artist-id="${album.artist_id || ""}" data-artist-name="${escapeHtml(album.artist || "")}">${escapeHtml(albumLabel)}</button></td>
+            <td data-col="album"><button type="button" class="browse-link" data-browse="album" data-id="${album.id}" data-name="${escapeHtml(albumLabel)}" data-artist-id="${album.artist_id || ""}" data-artist-name="${escapeHtml(album.artist || "")}">${escapeHtml(albumLabel)}</button>${albumStarsHtml(album)}</td>
             ${artistCell}
             <td data-col="tracks">${count}</td>
             <td data-col="actions">
@@ -3457,6 +3493,11 @@
       } catch (err) {
         setStatus(err.message, true);
       }
+      return;
+    }
+    const albumStarBtn = e.target.closest("[data-action='rate-album']");
+    if (albumStarBtn) {
+      rateAlbum(albumStarBtn).catch((err) => setStatus(err.message, true));
       return;
     }
     const albumEditBtn = e.target.closest("[data-action='edit-album']");

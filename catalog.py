@@ -123,6 +123,14 @@ CREATE TABLE IF NOT EXISTS track_ratings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_track_ratings_track ON track_ratings(track_id);
+
+CREATE TABLE IF NOT EXISTS album_ratings (
+    profile_id TEXT NOT NULL,
+    artist_key TEXT NOT NULL,
+    title_key TEXT NOT NULL,
+    stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    PRIMARY KEY (profile_id, artist_key, title_key)
+);
 """
 
 
@@ -159,7 +167,40 @@ def connect() -> sqlite3.Connection:
     return con
 
 
+def _migrate_album_ratings_to_keys(con: sqlite3.Connection) -> None:
+    """Early album_ratings rows were keyed by albums.id; re-key them by artist/title."""
+    cols = {row["name"] for row in con.execute("PRAGMA table_info(album_ratings)")}
+    if not cols or "album_id" not in cols:
+        return
+    rows = con.execute(
+        """
+        SELECT r.profile_id, r.stars, al.title_key, COALESCE(a.name_key, '') AS artist_key
+        FROM album_ratings r
+        JOIN albums al ON al.id = r.album_id
+        LEFT JOIN artists a ON a.id = al.album_artist_id
+        """
+    ).fetchall()
+    con.execute("DROP TABLE album_ratings")
+    con.execute(
+        """
+        CREATE TABLE album_ratings (
+            profile_id TEXT NOT NULL,
+            artist_key TEXT NOT NULL,
+            title_key TEXT NOT NULL,
+            stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+            PRIMARY KEY (profile_id, artist_key, title_key)
+        )
+        """
+    )
+    con.executemany(
+        "INSERT OR REPLACE INTO album_ratings (profile_id, artist_key, title_key, stars) VALUES (?, ?, ?, ?)",
+        [(r["profile_id"], r["artist_key"], r["title_key"], r["stars"]) for r in rows],
+    )
+    con.commit()
+
+
 def ensure_schema(con: sqlite3.Connection) -> None:
+    _migrate_album_ratings_to_keys(con)
     con.executescript(_SCHEMA)
     columns = {row["name"] for row in con.execute("PRAGMA table_info(albums)")}
     if "credit" not in columns:
@@ -1452,6 +1493,7 @@ def list_albums(
     *,
     unverified_only: bool = False,
     q: str | None = None,
+    profile_id: str = DEFAULT_PROFILE_ID,
 ) -> list[dict]:
     with _lock:
         con = connect()
@@ -1459,6 +1501,7 @@ def list_albums(
             ensure_schema(con)
             sql = """
                 SELECT al.id, al.title, al.album_artist_id, al.cover, a.name AS artist,
+                    ar.stars AS stars,
                     (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
                     (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id AND t.verified = 0) AS unverified_count,
                     (SELECT CASE
@@ -1470,9 +1513,13 @@ def list_albums(
                      END) AS album_year
                 FROM albums al
                 LEFT JOIN artists a ON a.id = al.album_artist_id
+                LEFT JOIN album_ratings ar
+                    ON ar.profile_id = ?
+                    AND ar.artist_key = COALESCE(a.name_key, '')
+                    AND ar.title_key = al.title_key
             """
             clauses: list[str] = []
-            params: list = []
+            params: list = [profile_id]
             if artist_id is not None:
                 clauses.append("al.album_artist_id = ?")
                 params.append(artist_id)
@@ -1501,9 +1548,63 @@ def list_albums(
                     "unverified_count": row["unverified_count"],
                     "cover": row["cover"],
                     "year": row["album_year"],
+                    "rating": row["stars"],
                 }
                 for row in rows
             ]
+        finally:
+            con.close()
+
+
+def normalize_album_stars(value) -> int | None:
+    """None clears; otherwise an int 1-5."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
+        raise ValueError("album rating must be 1-5 stars or cleared")
+    return value
+
+
+def set_album_rating(
+    album_id: int, stars: int | None, profile_id: str = DEFAULT_PROFILE_ID
+) -> bool:
+    """Set or clear one profile's star rating for an album.
+
+    Stored by album artist and title keys so it survives album rows being
+    deleted and recreated during rescans or retags.
+    """
+    stars = normalize_album_stars(stars)
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            row = con.execute(
+                """
+                SELECT al.title_key, COALESCE(a.name_key, '') AS artist_key
+                FROM albums al LEFT JOIN artists a ON a.id = al.album_artist_id
+                WHERE al.id = ?
+                """,
+                (album_id,),
+            ).fetchone()
+            if not row:
+                return False
+            keys = (profile_id, row["artist_key"], row["title_key"])
+            if stars is None:
+                con.execute(
+                    "DELETE FROM album_ratings WHERE profile_id = ? AND artist_key = ? AND title_key = ?",
+                    keys,
+                )
+            else:
+                con.execute(
+                    """
+                    INSERT INTO album_ratings (profile_id, artist_key, title_key, stars)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(profile_id, artist_key, title_key) DO UPDATE SET stars = excluded.stars
+                    """,
+                    (*keys, stars),
+                )
+            con.commit()
+            return True
         finally:
             con.close()
 

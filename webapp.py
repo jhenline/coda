@@ -56,6 +56,7 @@ from catalog import (
     mark_paths_verified,
     normalize_rating,
     save_track_about,
+    set_album_rating,
     set_track_rating,
     set_track_verified,
     song_excluded_for_playback,
@@ -241,6 +242,10 @@ class SongPatch(BaseModel):
     verified: bool | None = None
     notes: str | None = None
     apply_suggested: bool | None = None
+
+
+class AlbumRatingBody(BaseModel):
+    rating: int | None = Field(None, ge=1, le=5, strict=True)
 
 
 class SongRatingBody(BaseModel):
@@ -1626,10 +1631,19 @@ def api_apply_album_art(album_id: int, body: AlbumArtPickBody):
 
 
 @app.get("/api/library/albums")
-def api_library_albums(artist_id: int | None = None, unverified: bool = False, q: str = ""):
+def api_library_albums(
+    request: Request, artist_id: int | None = None, unverified: bool = False, q: str = ""
+):
     sync_catalog()
-    albums = list_albums(artist_id, unverified_only=unverified, q=q)
+    albums = list_albums(artist_id, unverified_only=unverified, q=q, profile_id=_pid(request))
     return {"total": len(albums), "library_total": track_count(), "albums": albums}
+
+
+@app.put("/api/library/albums/{album_id}/rating")
+def api_set_album_rating(request: Request, album_id: int, body: AlbumRatingBody):
+    if not set_album_rating(album_id, body.rating, profile_id=_pid(request)):
+        raise HTTPException(404, "Album not found")
+    return {"id": album_id, "rating": body.rating}
 
 
 @app.post("/api/library/albums/{album_id}/metadata")
