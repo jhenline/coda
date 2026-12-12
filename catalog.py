@@ -211,7 +211,7 @@ def ensure_schema(con: sqlite3.Connection) -> None:
     if "verified" not in track_columns:
         con.execute("ALTER TABLE tracks ADD COLUMN verified INTEGER NOT NULL DEFAULT 0")
         _backfill_verified(con)
-    for column in ("about_song", "about_artist", "about_confidence", "about_at"):
+    for column in ("about_song", "about_artist", "about_confidence", "about_at", "lyrics", "lyrics_source", "lyrics_at"):
         if column not in track_columns:
             con.execute(f"ALTER TABLE tracks ADD COLUMN {column} TEXT")
     _maybe_invalidate_about_cache(con)
@@ -783,6 +783,84 @@ def save_track_about(track_id: str, song: str, artist: str, confidence: str) -> 
                 WHERE id = ?
                 """,
                 ((song or "").strip(), (artist or "").strip(), confidence, utc_now_iso(), track_id),
+            )
+            con.commit()
+            return cur.rowcount > 0
+        finally:
+            con.close()
+
+
+LYRICS_SOURCES = ("embedded", "lrclib", "instrumental", "none")
+
+
+def _lyrics_entry(row: sqlite3.Row) -> dict:
+    source = row["lyrics_source"] if row["lyrics_source"] in LYRICS_SOURCES else "none"
+    return {"lyrics": (row["lyrics"] or "").strip(), "source": source}
+
+
+def load_track_lyrics(track_id: str) -> dict | None:
+    """Return saved lyrics {lyrics, source}, or None when the track was never looked up.
+
+    Lyrics saved for another file of the same artist and title are copied onto this track.
+    """
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            row = con.execute(
+                """
+                SELECT t.lyrics, t.lyrics_source, t.lyrics_at,
+                       COALESCE(a.name, '') AS artist, COALESCE(t.title, '') AS title
+                FROM tracks t
+                LEFT JOIN artists a ON a.id = t.artist_id
+                WHERE t.id = ?
+                """,
+                (track_id,),
+            ).fetchone()
+            if not row:
+                return None
+            if row["lyrics_at"]:
+                return _lyrics_entry(row)
+            artist_key = name_key(row["artist"])
+            title_key = name_key(row["title"])
+            if not artist_key or not title_key:
+                return None
+            others = con.execute(
+                """
+                SELECT t.lyrics, t.lyrics_source,
+                       COALESCE(a.name, '') AS artist, COALESCE(t.title, '') AS title
+                FROM tracks t
+                LEFT JOIN artists a ON a.id = t.artist_id
+                WHERE t.id != ? AND t.lyrics_at IS NOT NULL
+                """,
+                (track_id,),
+            ).fetchall()
+            for other in others:
+                if name_key(other["artist"]) != artist_key or name_key(other["title"]) != title_key:
+                    continue
+                entry = _lyrics_entry(other)
+                con.execute(
+                    "UPDATE tracks SET lyrics = ?, lyrics_source = ?, lyrics_at = ? WHERE id = ?",
+                    (entry["lyrics"], entry["source"], utc_now_iso(), track_id),
+                )
+                con.commit()
+                return entry
+            return None
+        finally:
+            con.close()
+
+
+def save_track_lyrics(track_id: str, lyrics: str, source: str) -> bool:
+    """Store a lyrics lookup result, a miss included. A missing track is left alone."""
+    if source not in LYRICS_SOURCES:
+        source = "none"
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            cur = con.execute(
+                "UPDATE tracks SET lyrics = ?, lyrics_source = ?, lyrics_at = ? WHERE id = ?",
+                ((lyrics or "").strip(), source, utc_now_iso(), track_id),
             )
             con.commit()
             return cur.rowcount > 0

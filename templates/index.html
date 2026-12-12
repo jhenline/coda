@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=89" />
+  <link rel="stylesheet" href="/static/app.css?v=90" />
 </head>
 <body>
   <div class="page">
@@ -363,6 +363,10 @@
       <h2 id="about-title">About this track</h2>
       <p class="dialog-song" id="about-meta"></p>
       <div id="about-body" aria-live="polite"></div>
+      <details id="about-lyrics" class="about-lyrics" hidden>
+        <summary>Lyrics</summary>
+        <div id="about-lyrics-body" aria-live="polite"></div>
+      </details>
       <div class="dialog-actions">
         <button type="submit" class="btn ghost">Close</button>
       </div>
@@ -630,6 +634,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=141"></script>
+  <script src="/static/app.js?v=142"></script>
 </body>
 </html>

@@ -46,6 +46,7 @@ from catalog import (
     list_artists,
     list_genres,
     load_track_about,
+    load_track_lyrics,
     add_to_buy,
     list_to_buy,
     list_track_ratings_for_song,
@@ -56,6 +57,7 @@ from catalog import (
     mark_paths_verified,
     normalize_rating,
     save_track_about,
+    save_track_lyrics,
     set_album_rating,
     set_track_rating,
     set_track_verified,
@@ -121,6 +123,7 @@ from music_lib import (
     song_summary,
     utc_now_iso,
 )
+from lyrics import embedded_lyrics, lrclib_lyrics
 from openai_lookup import about_track, openai_configured
 from up2stream import EQ_GAP_SECS, Up2StreamError, get_eq, join_group, kick_slave, normalize_host, playback_snapshot, set_eq, slave_list
 from up2stream import pause as up2_pause
@@ -3276,6 +3279,37 @@ def api_song_about(song_id: str):
         raise HTTPException(502, "Could not get track info")
     save_track_about(song_id, result.get("song") or "", result.get("artist") or "", result.get("confidence") or "low")
     return _about_payload(summary, result, cached=False)
+
+
+@app.post("/api/songs/{song_id}/lyrics")
+def api_song_lyrics(song_id: str):
+    """Return lyrics from the file's tags, or from a saved or new LRCLIB lookup."""
+    path = resolve_path_by_id(song_id)
+    if not path:
+        raise HTTPException(404, "Song not found")
+    text = embedded_lyrics(path)
+    if text:
+        return {"ok": True, "lyrics": text, "source": "embedded"}
+    stored = load_track_lyrics(song_id)
+    if stored and stored["source"] != "embedded":
+        return {"ok": True, **stored}
+    summary = song_summary(path)
+    result = lrclib_lyrics(
+        summary.get("artist") or "",
+        summary.get("title") or "",
+        summary.get("album") or "",
+        summary.get("duration_secs"),
+    )
+    if not result.get("ok"):
+        raise HTTPException(502, "Could not get lyrics")
+    if result.get("instrumental"):
+        source = "instrumental"
+    elif result.get("lyrics"):
+        source = "lrclib"
+    else:
+        source = "none"
+    save_track_lyrics(song_id, result.get("lyrics") or "", source)
+    return {"ok": True, "lyrics": result.get("lyrics") or "", "source": source}
 
 
 @app.post("/api/songs/{song_id}/suggest")

@@ -2753,6 +2753,37 @@ dialog {
   font-size: 0.82rem;
 }
 
+.about-lyrics {
+  margin-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.65rem;
+}
+
+.about-lyrics summary {
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+#about-lyrics-body {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.about-lyrics-text {
+  margin: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
 .directions-body {
   display: grid;
   gap: 0.65rem;

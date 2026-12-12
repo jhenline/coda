@@ -50,6 +50,8 @@
   const aboutCache = new Map();
   const aboutPending = new Map();
   let aboutRequest = 0;
+  const lyricsCache = new Map();
+  const lyricsPending = new Map();
   const queuePanel = $("queue-panel");
   const queueList = $("queue-list");
   const queueToggle = $("btn-queue-toggle");
@@ -2982,6 +2984,56 @@
     $("about-body").innerHTML = `<div class="about-body">${song}${artist}${empty}${unsure}<p class="about-credit">Written by the model. It may be wrong.</p></div>`;
   }
 
+  function renderLyrics(payload) {
+    const details = $("about-lyrics");
+    const body = $("about-lyrics-body");
+    details.hidden = false;
+    details.querySelector("summary").textContent = "Lyrics";
+    if (payload.source === "instrumental") {
+      body.innerHTML = `<p class="dialog-song">Instrumental</p>`;
+      return;
+    }
+    if (!payload.lyrics) {
+      body.innerHTML = `<p class="dialog-song">No lyrics found.</p>`;
+      return;
+    }
+    const credit = payload.source === "embedded" ? "From the file's tags" : "From LRCLIB";
+    body.innerHTML = `<pre class="about-lyrics-text">${escapeHtml(payload.lyrics)}</pre><p class="about-credit">${credit}</p>`;
+  }
+
+  async function loadLyrics(songId, request, dialog) {
+    const details = $("about-lyrics");
+    const body = $("about-lyrics-body");
+    details.open = false;
+    details.hidden = false;
+    const cached = lyricsCache.get(songId);
+    if (cached) {
+      renderLyrics(cached);
+      return;
+    }
+    details.querySelector("summary").textContent = "Lyrics (loading…)";
+    body.innerHTML = `<p class="dialog-song">Loading…</p>`;
+    let pending = lyricsPending.get(songId);
+    if (!pending) {
+      pending = api(`/api/songs/${encodeURIComponent(songId)}/lyrics`, { method: "POST" })
+        .then((data) => {
+          lyricsCache.set(songId, data);
+          return data;
+        })
+        .finally(() => lyricsPending.delete(songId));
+      lyricsPending.set(songId, pending);
+    }
+    try {
+      const data = await pending;
+      if (request !== aboutRequest || !dialog.open) return;
+      renderLyrics(data);
+    } catch (err) {
+      if (request !== aboutRequest || !dialog.open) return;
+      details.querySelector("summary").textContent = "Lyrics";
+      body.innerHTML = `<p class="dialog-song">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
   async function openAbout() {
     if (!playingId) return;
     const songId = playingId;
@@ -2991,6 +3043,7 @@
     const meta = [nowBoxArtist.textContent, nowBoxAlbum.textContent].filter((part) => part);
     $("about-meta").textContent = meta.join(" · ");
     if (!dialog.open) dialog.showModal();
+    loadLyrics(songId, request, dialog);
     const cached = aboutCache.get(songId);
     if (cached) {
       renderAbout(cached);
