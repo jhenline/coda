@@ -1463,6 +1463,21 @@
     queueCollapsed = on;
     localStorage.setItem(QUEUE_COLLAPSED_KEY, on ? "1" : "0");
     applyQueueCollapsed();
+    if (!on) scrollQueueToCurrent({ smooth: false });
+  }
+
+  let lastScrolledQueueKey = null;
+
+  /** Scroll the queue list (not the page) so the current song sits at the top. */
+  function scrollQueueToCurrent({ smooth = true } = {}) {
+    if (queueCollapsed || queuePanel.hidden) return;
+    const row = queueList.querySelector(".queue-item.is-current");
+    if (!row) return;
+    const offset = row.getBoundingClientRect().top - queueList.getBoundingClientRect().top;
+    queueList.scrollTo({
+      top: Math.max(0, queueList.scrollTop + offset),
+      behavior: smooth ? "smooth" : "auto",
+    });
   }
 
   function renderQueue() {
@@ -1484,6 +1499,24 @@
           </li>`;
       })
       .join("");
+    const current = queue[queueIndex];
+    const key = current ? `${queueIndex}:${current.id}` : null;
+    if (key !== lastScrolledQueueKey) {
+      lastScrolledQueueKey = key;
+      scrollQueueToCurrent();
+    }
+  }
+
+  /** True while a song from the queue is the active playback (playing or paused). */
+  function queueIsPlaying() {
+    return Boolean(
+      playingId &&
+        queueActivated &&
+        !currentStation &&
+        !currentYoutube &&
+        outputIsChosen() &&
+        queue.some((item) => item.id === playingId)
+    );
   }
 
   function remainingQueueItems() {
@@ -1917,7 +1950,8 @@
   async function beginSong(song) {
     setPlayStarting({ songId: song.id });
     try {
-      if (!(await ensureOutputChosen())) {
+      const withinQueue = queueIsPlaying() && queue.some((item) => item.id === song.id);
+      if (!withinQueue && !(await ensureOutputChosen())) {
         clearPlayStarting();
         return;
       }
@@ -4146,7 +4180,7 @@
     }
     if (!queue[index]) return;
     try {
-      if (!(await ensureOutputChosen())) return;
+      if (!queueIsPlaying() && !(await ensureOutputChosen())) return;
       queueIndex = index;
       saveQueue();
       await playSong(songFromQueueItem(queue[index]));
