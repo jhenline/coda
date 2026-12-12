@@ -123,6 +123,14 @@ CREATE TABLE IF NOT EXISTS track_ratings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_track_ratings_track ON track_ratings(track_id);
+
+CREATE TABLE IF NOT EXISTS album_ratings (
+    profile_id TEXT NOT NULL,
+    artist_key TEXT NOT NULL,
+    title_key TEXT NOT NULL,
+    stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    PRIMARY KEY (profile_id, artist_key, title_key)
+);
 """
 
 
@@ -159,7 +167,40 @@ def connect() -> sqlite3.Connection:
     return con
 
 
+def _migrate_album_ratings_to_keys(con: sqlite3.Connection) -> None:
+    """Early album_ratings rows were keyed by albums.id; re-key them by artist/title."""
+    cols = {row["name"] for row in con.execute("PRAGMA table_info(album_ratings)")}
+    if not cols or "album_id" not in cols:
+        return
+    rows = con.execute(
+        """
+        SELECT r.profile_id, r.stars, al.title_key, COALESCE(a.name_key, '') AS artist_key
+        FROM album_ratings r
+        JOIN albums al ON al.id = r.album_id
+        LEFT JOIN artists a ON a.id = al.album_artist_id
+        """
+    ).fetchall()
+    con.execute("DROP TABLE album_ratings")
+    con.execute(
+        """
+        CREATE TABLE album_ratings (
+            profile_id TEXT NOT NULL,
+            artist_key TEXT NOT NULL,
+            title_key TEXT NOT NULL,
+            stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+            PRIMARY KEY (profile_id, artist_key, title_key)
+        )
+        """
+    )
+    con.executemany(
+        "INSERT OR REPLACE INTO album_ratings (profile_id, artist_key, title_key, stars) VALUES (?, ?, ?, ?)",
+        [(r["profile_id"], r["artist_key"], r["title_key"], r["stars"]) for r in rows],
+    )
+    con.commit()
+
+
 def ensure_schema(con: sqlite3.Connection) -> None:
+    _migrate_album_ratings_to_keys(con)
     con.executescript(_SCHEMA)
     columns = {row["name"] for row in con.execute("PRAGMA table_info(albums)")}
     if "credit" not in columns:
@@ -170,7 +211,7 @@ def ensure_schema(con: sqlite3.Connection) -> None:
     if "verified" not in track_columns:
         con.execute("ALTER TABLE tracks ADD COLUMN verified INTEGER NOT NULL DEFAULT 0")
         _backfill_verified(con)
-    for column in ("about_song", "about_artist", "about_confidence", "about_at"):
+    for column in ("about_song", "about_artist", "about_confidence", "about_at", "lyrics", "lyrics_source", "lyrics_at"):
         if column not in track_columns:
             con.execute(f"ALTER TABLE tracks ADD COLUMN {column} TEXT")
     _maybe_invalidate_about_cache(con)
@@ -742,6 +783,84 @@ def save_track_about(track_id: str, song: str, artist: str, confidence: str) -> 
                 WHERE id = ?
                 """,
                 ((song or "").strip(), (artist or "").strip(), confidence, utc_now_iso(), track_id),
+            )
+            con.commit()
+            return cur.rowcount > 0
+        finally:
+            con.close()
+
+
+LYRICS_SOURCES = ("embedded", "lrclib", "instrumental", "none")
+
+
+def _lyrics_entry(row: sqlite3.Row) -> dict:
+    source = row["lyrics_source"] if row["lyrics_source"] in LYRICS_SOURCES else "none"
+    return {"lyrics": (row["lyrics"] or "").strip(), "source": source}
+
+
+def load_track_lyrics(track_id: str) -> dict | None:
+    """Return saved lyrics {lyrics, source}, or None when the track was never looked up.
+
+    Lyrics saved for another file of the same artist and title are copied onto this track.
+    """
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            row = con.execute(
+                """
+                SELECT t.lyrics, t.lyrics_source, t.lyrics_at,
+                       COALESCE(a.name, '') AS artist, COALESCE(t.title, '') AS title
+                FROM tracks t
+                LEFT JOIN artists a ON a.id = t.artist_id
+                WHERE t.id = ?
+                """,
+                (track_id,),
+            ).fetchone()
+            if not row:
+                return None
+            if row["lyrics_at"]:
+                return _lyrics_entry(row)
+            artist_key = name_key(row["artist"])
+            title_key = name_key(row["title"])
+            if not artist_key or not title_key:
+                return None
+            others = con.execute(
+                """
+                SELECT t.lyrics, t.lyrics_source,
+                       COALESCE(a.name, '') AS artist, COALESCE(t.title, '') AS title
+                FROM tracks t
+                LEFT JOIN artists a ON a.id = t.artist_id
+                WHERE t.id != ? AND t.lyrics_at IS NOT NULL
+                """,
+                (track_id,),
+            ).fetchall()
+            for other in others:
+                if name_key(other["artist"]) != artist_key or name_key(other["title"]) != title_key:
+                    continue
+                entry = _lyrics_entry(other)
+                con.execute(
+                    "UPDATE tracks SET lyrics = ?, lyrics_source = ?, lyrics_at = ? WHERE id = ?",
+                    (entry["lyrics"], entry["source"], utc_now_iso(), track_id),
+                )
+                con.commit()
+                return entry
+            return None
+        finally:
+            con.close()
+
+
+def save_track_lyrics(track_id: str, lyrics: str, source: str) -> bool:
+    """Store a lyrics lookup result, a miss included. A missing track is left alone."""
+    if source not in LYRICS_SOURCES:
+        source = "none"
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            cur = con.execute(
+                "UPDATE tracks SET lyrics = ?, lyrics_source = ?, lyrics_at = ? WHERE id = ?",
+                ((lyrics or "").strip(), source, utc_now_iso(), track_id),
             )
             con.commit()
             return cur.rowcount > 0
@@ -1452,6 +1571,7 @@ def list_albums(
     *,
     unverified_only: bool = False,
     q: str | None = None,
+    profile_id: str = DEFAULT_PROFILE_ID,
 ) -> list[dict]:
     with _lock:
         con = connect()
@@ -1459,6 +1579,7 @@ def list_albums(
             ensure_schema(con)
             sql = """
                 SELECT al.id, al.title, al.album_artist_id, al.cover, a.name AS artist,
+                    ar.stars AS stars,
                     (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
                     (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id AND t.verified = 0) AS unverified_count,
                     (SELECT CASE
@@ -1470,9 +1591,13 @@ def list_albums(
                      END) AS album_year
                 FROM albums al
                 LEFT JOIN artists a ON a.id = al.album_artist_id
+                LEFT JOIN album_ratings ar
+                    ON ar.profile_id = ?
+                    AND ar.artist_key = COALESCE(a.name_key, '')
+                    AND ar.title_key = al.title_key
             """
             clauses: list[str] = []
-            params: list = []
+            params: list = [profile_id]
             if artist_id is not None:
                 clauses.append("al.album_artist_id = ?")
                 params.append(artist_id)
@@ -1501,9 +1626,63 @@ def list_albums(
                     "unverified_count": row["unverified_count"],
                     "cover": row["cover"],
                     "year": row["album_year"],
+                    "rating": row["stars"],
                 }
                 for row in rows
             ]
+        finally:
+            con.close()
+
+
+def normalize_album_stars(value) -> int | None:
+    """None clears; otherwise an int 1-5."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
+        raise ValueError("album rating must be 1-5 stars or cleared")
+    return value
+
+
+def set_album_rating(
+    album_id: int, stars: int | None, profile_id: str = DEFAULT_PROFILE_ID
+) -> bool:
+    """Set or clear one profile's star rating for an album.
+
+    Stored by album artist and title keys so it survives album rows being
+    deleted and recreated during rescans or retags.
+    """
+    stars = normalize_album_stars(stars)
+    with _lock:
+        con = connect()
+        try:
+            ensure_schema(con)
+            row = con.execute(
+                """
+                SELECT al.title_key, COALESCE(a.name_key, '') AS artist_key
+                FROM albums al LEFT JOIN artists a ON a.id = al.album_artist_id
+                WHERE al.id = ?
+                """,
+                (album_id,),
+            ).fetchone()
+            if not row:
+                return False
+            keys = (profile_id, row["artist_key"], row["title_key"])
+            if stars is None:
+                con.execute(
+                    "DELETE FROM album_ratings WHERE profile_id = ? AND artist_key = ? AND title_key = ?",
+                    keys,
+                )
+            else:
+                con.execute(
+                    """
+                    INSERT INTO album_ratings (profile_id, artist_key, title_key, stars)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(profile_id, artist_key, title_key) DO UPDATE SET stars = excluded.stars
+                    """,
+                    (*keys, stars),
+                )
+            con.commit()
+            return True
         finally:
             con.close()
 

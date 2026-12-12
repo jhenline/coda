@@ -46,6 +46,7 @@ from catalog import (
     list_artists,
     list_genres,
     load_track_about,
+    load_track_lyrics,
     add_to_buy,
     list_to_buy,
     list_track_ratings_for_song,
@@ -56,6 +57,8 @@ from catalog import (
     mark_paths_verified,
     normalize_rating,
     save_track_about,
+    save_track_lyrics,
+    set_album_rating,
     set_track_rating,
     set_track_verified,
     song_excluded_for_playback,
@@ -120,6 +123,7 @@ from music_lib import (
     song_summary,
     utc_now_iso,
 )
+from lyrics import embedded_lyrics, lrclib_lyrics
 from openai_lookup import about_track, openai_configured
 from up2stream import EQ_GAP_SECS, Up2StreamError, get_eq, join_group, kick_slave, normalize_host, playback_snapshot, set_eq, slave_list
 from up2stream import pause as up2_pause
@@ -241,6 +245,10 @@ class SongPatch(BaseModel):
     verified: bool | None = None
     notes: str | None = None
     apply_suggested: bool | None = None
+
+
+class AlbumRatingBody(BaseModel):
+    rating: int | None = Field(None, ge=1, le=5, strict=True)
 
 
 class SongRatingBody(BaseModel):
@@ -1626,10 +1634,19 @@ def api_apply_album_art(album_id: int, body: AlbumArtPickBody):
 
 
 @app.get("/api/library/albums")
-def api_library_albums(artist_id: int | None = None, unverified: bool = False, q: str = ""):
+def api_library_albums(
+    request: Request, artist_id: int | None = None, unverified: bool = False, q: str = ""
+):
     sync_catalog()
-    albums = list_albums(artist_id, unverified_only=unverified, q=q)
+    albums = list_albums(artist_id, unverified_only=unverified, q=q, profile_id=_pid(request))
     return {"total": len(albums), "library_total": track_count(), "albums": albums}
+
+
+@app.put("/api/library/albums/{album_id}/rating")
+def api_set_album_rating(request: Request, album_id: int, body: AlbumRatingBody):
+    if not set_album_rating(album_id, body.rating, profile_id=_pid(request)):
+        raise HTTPException(404, "Album not found")
+    return {"id": album_id, "rating": body.rating}
 
 
 @app.post("/api/library/albums/{album_id}/metadata")
@@ -3262,6 +3279,37 @@ def api_song_about(song_id: str):
         raise HTTPException(502, "Could not get track info")
     save_track_about(song_id, result.get("song") or "", result.get("artist") or "", result.get("confidence") or "low")
     return _about_payload(summary, result, cached=False)
+
+
+@app.post("/api/songs/{song_id}/lyrics")
+def api_song_lyrics(song_id: str):
+    """Return lyrics from the file's tags, or from a saved or new LRCLIB lookup."""
+    path = resolve_path_by_id(song_id)
+    if not path:
+        raise HTTPException(404, "Song not found")
+    text = embedded_lyrics(path)
+    if text:
+        return {"ok": True, "lyrics": text, "source": "embedded"}
+    stored = load_track_lyrics(song_id)
+    if stored and stored["source"] != "embedded":
+        return {"ok": True, **stored}
+    summary = song_summary(path)
+    result = lrclib_lyrics(
+        summary.get("artist") or "",
+        summary.get("title") or "",
+        summary.get("album") or "",
+        summary.get("duration_secs"),
+    )
+    if not result.get("ok"):
+        raise HTTPException(502, "Could not get lyrics")
+    if result.get("instrumental"):
+        source = "instrumental"
+    elif result.get("lyrics"):
+        source = "lrclib"
+    else:
+        source = "none"
+    save_track_lyrics(song_id, result.get("lyrics") or "", source)
+    return {"ok": True, "lyrics": result.get("lyrics") or "", "source": source}
 
 
 @app.post("/api/songs/{song_id}/suggest")

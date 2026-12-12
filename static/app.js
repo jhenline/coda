@@ -50,6 +50,8 @@
   const aboutCache = new Map();
   const aboutPending = new Map();
   let aboutRequest = 0;
+  const lyricsCache = new Map();
+  const lyricsPending = new Map();
   const queuePanel = $("queue-panel");
   const queueList = $("queue-list");
   const queueToggle = $("btn-queue-toggle");
@@ -1408,11 +1410,31 @@
     }
     if (res.status === 409 && data && data.detail && typeof data.detail === "object") {
       const d = data.detail;
+      // The server also bumps the revision when a house play moves its index,
+      // so a conflict can carry an older index than the one we just moved to.
+      // Keep our current song and re-push it on the fresh revision.
+      const localIndex = queueIndex;
+      const localCurrentId = queue[localIndex] ? queue[localIndex].id : null;
       applyServerQueueState({
         items: d.items,
         index: d.index,
         revision: d.revision,
       });
+      if (localCurrentId) {
+        const keep =
+          queue[localIndex] && queue[localIndex].id === localCurrentId
+            ? localIndex
+            : queue.findIndex((item) => item.id === localCurrentId);
+        if (keep >= 0 && keep !== queueIndex) {
+          queueIndex = keep;
+          try {
+            localStorage.setItem(queueStorageKey(), JSON.stringify({ items: queue, index: queueIndex }));
+          } catch {
+            /* storage full; the queue still works for this page view */
+          }
+          queueNeedsSync = true;
+        }
+      }
       renderQueue();
     }
   }
@@ -1443,6 +1465,21 @@
     queueCollapsed = on;
     localStorage.setItem(QUEUE_COLLAPSED_KEY, on ? "1" : "0");
     applyQueueCollapsed();
+    if (!on) scrollQueueToCurrent({ smooth: false });
+  }
+
+  let lastScrolledQueueKey = null;
+
+  /** Scroll the queue list (not the page) so the current song sits at the top. */
+  function scrollQueueToCurrent({ smooth = true } = {}) {
+    if (queueCollapsed || queuePanel.hidden) return;
+    const row = queueList.querySelector(".queue-item.is-current");
+    if (!row) return;
+    const offset = row.getBoundingClientRect().top - queueList.getBoundingClientRect().top;
+    queueList.scrollTo({
+      top: Math.max(0, queueList.scrollTop + offset),
+      behavior: smooth ? "smooth" : "auto",
+    });
   }
 
   function renderQueue() {
@@ -1464,6 +1501,24 @@
           </li>`;
       })
       .join("");
+    const current = queue[queueIndex];
+    const key = current ? `${queueIndex}:${current.id}` : null;
+    if (key !== lastScrolledQueueKey) {
+      lastScrolledQueueKey = key;
+      scrollQueueToCurrent();
+    }
+  }
+
+  /** True while a song from the queue is the active playback (playing or paused). */
+  function queueIsPlaying() {
+    return Boolean(
+      playingId &&
+        queueActivated &&
+        !currentStation &&
+        !currentYoutube &&
+        outputIsChosen() &&
+        queue.some((item) => item.id === playingId)
+    );
   }
 
   function remainingQueueItems() {
@@ -1790,7 +1845,12 @@
   }
 
   function enqueue(song) {
-    queue.push(queueItem(song));
+    enqueueMany([song]);
+  }
+
+  function enqueueMany(list) {
+    if (!list.length) return;
+    queue.push(...list.map(queueItem));
     if (queueIndex < 0) queueIndex = 0;
     saveQueue();
     renderQueue();
@@ -1892,7 +1952,8 @@
   async function beginSong(song) {
     setPlayStarting({ songId: song.id });
     try {
-      if (!(await ensureOutputChosen())) {
+      const withinQueue = queueIsPlaying() && queue.some((item) => item.id === song.id);
+      if (!withinQueue && !(await ensureOutputChosen())) {
         clearPlayStarting();
         return;
       }
@@ -1946,6 +2007,35 @@
     }
   }
 
+  const ROW_ICONS = {
+    play: '<path class="fill" d="M8 5.5v13l10.5-6.5z" />',
+    pause: '<path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />',
+    shuffle:
+      '<path d="M4 7h3.5c2 0 3 1 4.5 3.5S14.5 17 16.5 17H20M4 17h3.5c1.4 0 2.3-.5 3.1-1.5M13.4 8.5c.8-1 1.7-1.5 3.1-1.5H20" /><path d="M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5" />',
+    queue: '<path d="M4 6h11M4 11h11M4 16h7" /><path d="M18 13v7M14.5 16.5h7" />',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" />',
+    busy: '<circle class="fill" cx="6" cy="12" r="1.6" /><circle class="fill" cx="12" cy="12" r="1.6" /><circle class="fill" cx="18" cy="12" r="1.6" />',
+  };
+
+  function rowIconSvg(icon) {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true">${ROW_ICONS[icon]}</svg>`;
+  }
+
+  /** Icon-only row action; label doubles as tooltip and accessible name. */
+  function rowIconButton(action, icon, label, id = "") {
+    const idAttr = id ? ` data-id="${id}"` : "";
+    const primary = icon === "play" || icon === "pause" ? " primary" : "";
+    return `<button type="button" class="icon-action${primary}" data-action="${action}"${idAttr} title="${label}" aria-label="${label}">${rowIconSvg(icon)}</button>`;
+  }
+
+  function setRowPlayButton(btn, paused) {
+    const label = paused ? "Play" : "Pause";
+    btn.dataset.action = paused ? "play" : "pause";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.innerHTML = rowIconSvg(paused ? "play" : "pause");
+  }
+
   async function playListed(shuffle, source = songs) {
     if (!source.length) {
       setStatus("No songs to play");
@@ -1991,6 +2081,19 @@
       const label = shuffle ? "Shuffled" : "Playing";
       setStatus(`${label} ${list.length} song${list.length === 1 ? "" : "s"}`);
     }
+  }
+
+  async function queueCollection(params) {
+    setStatus("Loading…");
+    if (skipDislikedEnabled()) params.set("exclude_disliked", "1");
+    const data = await api(`/api/songs?${params.toString()}`);
+    const list = filterForPlayback(data.songs || []);
+    if (!list.length) {
+      setStatus("No songs to queue");
+      return;
+    }
+    enqueueMany(list);
+    setStatus(`Queued ${list.length} song${list.length === 1 ? "" : "s"}`);
   }
 
   async function removeQueued(index) {
@@ -2400,13 +2503,7 @@
       if (!btn) return;
       btn.disabled = false;
       btn.classList.remove("is-busy");
-      if (row.dataset.id === playingId) {
-        btn.textContent = playbackPaused() ? "Play" : "Pause";
-        btn.dataset.action = playbackPaused() ? "play" : "pause";
-      } else {
-        btn.textContent = "Play";
-        btn.dataset.action = "play";
-      }
+      setRowPlayButton(btn, row.dataset.id !== playingId || playbackPaused());
     });
   }
 
@@ -2422,7 +2519,7 @@
     const row = bodyEl.querySelector(`tr[data-id="${songId}"]`);
     const btn = row && row.querySelector('[data-action="play"], [data-action="pause"]');
     if (!btn) return;
-    btn.textContent = "…";
+    btn.innerHTML = rowIconSvg("busy");
     btn.disabled = true;
     btn.classList.add("is-busy");
   }
@@ -2887,6 +2984,56 @@
     $("about-body").innerHTML = `<div class="about-body">${song}${artist}${empty}${unsure}<p class="about-credit">Written by the model. It may be wrong.</p></div>`;
   }
 
+  function renderLyrics(payload) {
+    const details = $("about-lyrics");
+    const body = $("about-lyrics-body");
+    details.hidden = false;
+    details.querySelector("summary").textContent = "Lyrics";
+    if (payload.source === "instrumental") {
+      body.innerHTML = `<p class="dialog-song">Instrumental</p>`;
+      return;
+    }
+    if (!payload.lyrics) {
+      body.innerHTML = `<p class="dialog-song">No lyrics found.</p>`;
+      return;
+    }
+    const credit = payload.source === "embedded" ? "From the file's tags" : "From LRCLIB";
+    body.innerHTML = `<pre class="about-lyrics-text">${escapeHtml(payload.lyrics)}</pre><p class="about-credit">${credit}</p>`;
+  }
+
+  async function loadLyrics(songId, request, dialog) {
+    const details = $("about-lyrics");
+    const body = $("about-lyrics-body");
+    details.open = false;
+    details.hidden = false;
+    const cached = lyricsCache.get(songId);
+    if (cached) {
+      renderLyrics(cached);
+      return;
+    }
+    details.querySelector("summary").textContent = "Lyrics (loading…)";
+    body.innerHTML = `<p class="dialog-song">Loading…</p>`;
+    let pending = lyricsPending.get(songId);
+    if (!pending) {
+      pending = api(`/api/songs/${encodeURIComponent(songId)}/lyrics`, { method: "POST" })
+        .then((data) => {
+          lyricsCache.set(songId, data);
+          return data;
+        })
+        .finally(() => lyricsPending.delete(songId));
+      lyricsPending.set(songId, pending);
+    }
+    try {
+      const data = await pending;
+      if (request !== aboutRequest || !dialog.open) return;
+      renderLyrics(data);
+    } catch (err) {
+      if (request !== aboutRequest || !dialog.open) return;
+      details.querySelector("summary").textContent = "Lyrics";
+      body.innerHTML = `<p class="dialog-song">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
   async function openAbout() {
     if (!playingId) return;
     const songId = playingId;
@@ -2896,6 +3043,7 @@
     const meta = [nowBoxArtist.textContent, nowBoxAlbum.textContent].filter((part) => part);
     $("about-meta").textContent = meta.join(" · ");
     if (!dialog.open) dialog.showModal();
+    loadLyrics(songId, request, dialog);
     const cached = aboutCache.get(songId);
     if (cached) {
       renderAbout(cached);
@@ -3046,9 +3194,9 @@
             <td data-col="source">${escapeHtml(s.source || "")}</td>
             <td data-col="actions">
               <div class="row-actions">
-                <button type="button" class="btn tiny" data-action="${s.id === playingId && !isPaused ? "pause" : "play"}">${s.id === playingId && !isPaused ? "Pause" : "Play"}</button>
-                <button type="button" class="btn tiny" data-action="queue">Queue</button>
-                <button type="button" class="btn tiny" data-action="edit">Edit</button>
+                ${s.id === playingId && !isPaused ? rowIconButton("pause", "pause", "Pause") : rowIconButton("play", "play", "Play")}
+                ${rowIconButton("queue", "queue", "Add to queue")}
+                ${rowIconButton("edit", "edit", "Edit")}
               </div>
             </td>
           </tr>`;
@@ -3129,13 +3277,50 @@
             <td data-col="tracks">${tracks}</td>
             <td data-col="actions">
               <div class="row-actions">
-                <button type="button" class="btn tiny" data-action="play-artist" data-id="${artist.id}">Play</button>
-                <button type="button" class="btn tiny" data-action="shuffle-artist" data-id="${artist.id}">Shuffle</button>
+                ${rowIconButton("play-artist", "play", "Play", artist.id)}
+                ${rowIconButton("shuffle-artist", "shuffle", "Shuffle", artist.id)}
+                ${rowIconButton("queue-artist", "queue", "Add to queue", artist.id)}
               </div>
             </td>
           </tr>`;
       })
       .join("");
+  }
+
+  const ALBUM_RATING_SCALE = [
+    [1, "Poor / Remove", "Actively dislike it; not worth taking up space in your library or on a shelf."],
+    [2, "Mediocre / Skippable", "Has one or two decent moments, but rarely worth playing all the way through."],
+    [3, "Good / Solid", "Worth keeping for a handful of standout songs, even if the rest is just okay."],
+    [4, "Great / Strong Rotation", "Mostly great tracks with only minor flaws; you are always happy to put it on."],
+    [5, "Essential / All-Time Favorite", "No skips; an album you return to regularly and consider a personal classic."],
+  ];
+
+  function albumStarsInner(album) {
+    const current = Number(album.rating) || 0;
+    return ALBUM_RATING_SCALE.map(([n, label, meaning]) => {
+      const on = n <= current;
+      const tip = `${n} ★ — ${label}\n${meaning}${n === current ? "\n(Click again to clear)" : ""}`;
+      return `<button type="button" class="album-star${on ? " on" : ""}" data-action="rate-album" data-id="${album.id}" data-stars="${n}" title="${escapeHtml(tip)}" aria-label="${n} stars: ${escapeHtml(label)}" aria-pressed="${n === current}">${on ? "★" : "☆"}</button>`;
+    }).join("");
+  }
+
+  function albumStarsHtml(album) {
+    return `<span class="album-stars" role="group" aria-label="Album rating">${albumStarsInner(album)}</span>`;
+  }
+
+  async function rateAlbum(btn) {
+    const albumId = Number(btn.dataset.id);
+    const album = albumRows.find((row) => row.id === albumId);
+    if (!album) return;
+    const stars = Number(btn.dataset.stars);
+    const next = Number(album.rating) === stars ? null : stars;
+    const data = await api(`/api/library/albums/${albumId}/rating`, {
+      method: "PUT",
+      body: JSON.stringify({ rating: next }),
+    });
+    album.rating = data?.rating ?? null;
+    const group = btn.closest(".album-stars");
+    if (group) group.innerHTML = albumStarsInner(album);
   }
 
   function albumBrowseLabel(album, withYear) {
@@ -3179,14 +3364,15 @@
         return `
           <tr>
             <td data-col="art">${coverHtml(album.id, album.cover, "row")}</td>
-            <td data-col="album"><button type="button" class="browse-link" data-browse="album" data-id="${album.id}" data-name="${escapeHtml(albumLabel)}" data-artist-id="${album.artist_id || ""}" data-artist-name="${escapeHtml(album.artist || "")}">${escapeHtml(albumLabel)}</button></td>
+            <td data-col="album"><button type="button" class="browse-link" data-browse="album" data-id="${album.id}" data-name="${escapeHtml(albumLabel)}" data-artist-id="${album.artist_id || ""}" data-artist-name="${escapeHtml(album.artist || "")}">${escapeHtml(albumLabel)}</button>${albumStarsHtml(album)}</td>
             ${artistCell}
             <td data-col="tracks">${count}</td>
             <td data-col="actions">
               <div class="row-actions">
-                <button type="button" class="btn tiny" data-action="play-album" data-id="${album.id}">Play</button>
-                <button type="button" class="btn tiny" data-action="shuffle-album" data-id="${album.id}">Shuffle</button>
-                <button type="button" class="btn tiny" data-action="edit-album" data-id="${album.id}">Edit</button>
+                ${rowIconButton("play-album", "play", "Play", album.id)}
+                ${rowIconButton("shuffle-album", "shuffle", "Shuffle", album.id)}
+                ${rowIconButton("queue-album", "queue", "Add to queue", album.id)}
+                ${rowIconButton("edit-album", "edit", "Edit", album.id)}
               </div>
             </td>
           </tr>`;
@@ -3396,13 +3582,18 @@
       }
       return;
     }
+    const albumStarBtn = e.target.closest("[data-action='rate-album']");
+    if (albumStarBtn) {
+      rateAlbum(albumStarBtn).catch((err) => setStatus(err.message, true));
+      return;
+    }
     const albumEditBtn = e.target.closest("[data-action='edit-album']");
     if (albumEditBtn) {
       openAlbumEdit(albumEditBtn.dataset.id).catch((err) => setStatus(err.message, true));
       return;
     }
     const collectionBtn = e.target.closest(
-      "[data-action='play-artist'], [data-action='shuffle-artist'], [data-action='play-album'], [data-action='shuffle-album']"
+      "[data-action='play-artist'], [data-action='shuffle-artist'], [data-action='queue-artist'], [data-action='play-album'], [data-action='shuffle-album'], [data-action='queue-album']"
     );
     if (collectionBtn) {
       const action = collectionBtn.dataset.action;
@@ -3415,7 +3606,8 @@
         params.set("sort", "track");
       }
       try {
-        await playCollection(params, action.startsWith("shuffle"));
+        if (action.startsWith("queue")) await queueCollection(params);
+        else await playCollection(params, action.startsWith("shuffle"));
       } catch (err) {
         setStatus(err.message, true);
       }
@@ -4041,7 +4233,7 @@
     }
     if (!queue[index]) return;
     try {
-      if (!(await ensureOutputChosen())) return;
+      if (!queueIsPlaying() && !(await ensureOutputChosen())) return;
       queueIndex = index;
       saveQueue();
       await playSong(songFromQueueItem(queue[index]));

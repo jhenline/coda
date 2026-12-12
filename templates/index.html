@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=87" />
+  <link rel="stylesheet" href="/static/app.css?v=90" />
 </head>
 <body>
   <div class="page">
@@ -95,7 +95,7 @@
             <button type="button" class="rating-btn" data-rating="dislike" aria-pressed="false" title="Dislike">Dislike</button>
             <button type="button" class="rating-btn" data-rating="like" aria-pressed="false" title="Like">Like</button>
             <button type="button" class="rating-btn" data-rating="love" aria-pressed="false" title="Love">Love</button>
-            <button type="button" class="rating-btn rating-clear" data-rating="" title="Clear rating (unrated)">Clear</button>
+            <button type="button" class="rating-btn rating-clear" data-rating="" title="No rating">Unrated</button>
           </div>
           <p class="now-box-ratings-others" id="now-box-ratings-others" hidden></p>
           <p class="now-box-title" id="now-box-title"></p>
@@ -363,6 +363,10 @@
       <h2 id="about-title">About this track</h2>
       <p class="dialog-song" id="about-meta"></p>
       <div id="about-body" aria-live="polite"></div>
+      <details id="about-lyrics" class="about-lyrics" hidden>
+        <summary>Lyrics</summary>
+        <div id="about-lyrics-body" aria-live="polite"></div>
+      </details>
       <div class="dialog-actions">
         <button type="submit" class="btn ghost">Close</button>
       </div>
@@ -630,6 +634,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=138"></script>
+  <script src="/static/app.js?v=142"></script>
 </body>
 </html>
