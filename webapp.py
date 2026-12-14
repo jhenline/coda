@@ -21,7 +21,7 @@ import urllib.parse
 from typing import Any, Callable, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -35,6 +35,7 @@ from album_art import (
     local_art_preview,
 )
 from combined_lookup import run_combined_lookup
+import compilation
 from csv_match import find_best_match
 from genre_lookup import GenreLookup, fill_genre_for_path, is_suspicious_genre, suggest_album
 from catalog import (
@@ -233,6 +234,7 @@ def _kick_art_fill() -> None:
 
 
 _kick_art_fill()
+compilation.cleanup_stale()
 
 
 class SongPatch(BaseModel):
@@ -276,6 +278,22 @@ class AlbumArtPickBody(BaseModel):
 class SongSuggestBody(BaseModel):
     artist: str = ""
     title: str = ""
+
+
+class CompilationItem(BaseModel):
+    id: str
+    artist: str = ""
+    title: str = ""
+    year: int | None = Field(default=None, ge=1900, le=2100)
+    genre: str = ""
+
+
+class CompilationCommitBody(BaseModel):
+    items: list[CompilationItem]
+
+
+class CompilationDiscardBody(BaseModel):
+    ids: list[str]
 
 
 class LookupBody(BaseModel):
@@ -3318,8 +3336,12 @@ def api_song_suggest(song_id: str, body: SongSuggestBody):
     path = resolve_path_by_id(song_id)
     if not path:
         raise HTTPException(404, "Song not found")
-    artist = " ".join((body.artist or "").split())
-    title = " ".join((body.title or "").split())
+    return _musicbrainz_year_suggestion(body.artist, body.title)
+
+
+def _musicbrainz_year_suggestion(artist: str | None, title: str | None) -> dict:
+    artist = " ".join((artist or "").split())
+    title = " ".join((title or "").split())
     if not artist or not title:
         raise HTTPException(400, "Artist and title are required")
     result = lookup_year(
@@ -3348,6 +3370,47 @@ def api_song_suggest(song_id: str, body: SongSuggestBody):
         "reason": result.get("reason"),
         "candidates": candidates,
     }
+
+
+def _compilation_http_error(exc: compilation.CompilationError, status: int = 400) -> HTTPException:
+    return HTTPException(status, {"message": str(exc), "errors": exc.errors})
+
+
+@app.get("/api/compilation")
+def api_compilation():
+    return compilation.album_info()
+
+
+@app.post("/api/compilation/uploads")
+def api_compilation_upload(file: UploadFile = File(...)):
+    """Stage one .mp3/.flac upload and return its tags. Nothing is added to the album yet."""
+    try:
+        return compilation.stage_upload(file.filename or "", file.file)
+    except compilation.CompilationError as exc:
+        raise _compilation_http_error(exc) from exc
+    finally:
+        file.file.close()
+
+
+@app.delete("/api/compilation/uploads")
+def api_compilation_discard(body: CompilationDiscardBody):
+    return {"removed": compilation.discard(body.ids)}
+
+
+@app.post("/api/compilation/suggest")
+def api_compilation_suggest(body: SongSuggestBody):
+    """MusicBrainz year suggestion for a staged upload. Does not write anything."""
+    return _musicbrainz_year_suggestion(body.artist, body.title)
+
+
+@app.post("/api/compilation/commit")
+def api_compilation_commit(body: CompilationCommitBody):
+    try:
+        return compilation.commit([item.model_dump() for item in body.items])
+    except compilation.CompilationError as exc:
+        raise _compilation_http_error(exc, 409) from exc
+    except OSError as exc:
+        raise HTTPException(500, f"Could not write to the album folder: {exc}") from exc
 
 
 @app.post("/api/songs/{song_id}/lookup")

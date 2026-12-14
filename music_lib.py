@@ -636,13 +636,19 @@ def rename_metadata_filename(
     title: str,
     year: int | None,
 ) -> str:
-    """Rename to NNN - Artist - Title - Year.ext. Updates progress if renamed."""
+    """Rename to NNN - Artist - Title - Year.ext. Updates progress if renamed.
+
+    Files in the Greatest Hits compilation folder are named Artist - Title - Year.ext instead.
+    """
+    from compilation import is_compilation_path, target_filename
+
     directory = os.path.dirname(path)
     ext = os.path.splitext(path)[1]
-    total = max(track_num, len(get_songs()), 1)
     # Preserve zero-padding width from existing renamed filename when possible
     parsed = parse_renamed_filename(path)
-    if parsed:
+    if is_compilation_path(path):
+        new_name = target_filename(artist, title, year, ext)
+    elif parsed:
         width = len(str(parsed["track_num"]).zfill(3))
         # use width from original stem track part
         stem = os.path.splitext(os.path.basename(path))[0]
@@ -659,7 +665,7 @@ def rename_metadata_filename(
     else:
         new_name = build_rename_filename(
             track_num=max(track_num, 1),
-            track_total=total,
+            track_total=max(track_num, len(get_songs()), 1),
             artist=artist,
             title=title,
             year=year,
