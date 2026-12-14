@@ -21,7 +21,7 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/static/app.css?v=90" />
+  <link rel="stylesheet" href="/static/app.css?v=91" />
 </head>
 <body>
   <div class="page">
@@ -43,6 +43,7 @@
           <section class="options-section">
             <span class="options-section-label">Library</span>
             <button type="button" class="btn ghost" id="btn-my-ratings">My ratings</button>
+            <button type="button" class="btn ghost" id="btn-add-greatest-hits" title="Upload songs into the Greatest Hits of 60s, 70s &amp; 80s compilation">Add to Greatest Hits…</button>
           </section>
           <section class="options-section">
             <button type="button" class="btn ghost" id="btn-directions">Directions</button>
@@ -634,6 +635,24 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js?v=142"></script>
+  <dialog id="compilation-dialog" class="compilation-dialog">
+    <form method="dialog" id="compilation-form">
+      <h2>Add to Greatest Hits</h2>
+      <p class="dialog-song" id="compilation-summary"></p>
+      <label class="compilation-drop" id="compilation-drop">
+        <input type="file" id="compilation-files" multiple accept=".mp3,.flac,audio/mpeg,audio/flac" />
+        <span>Choose .mp3 or .flac files, or drop them here</span>
+      </label>
+      <ol class="compilation-list" id="compilation-list"></ol>
+      <p class="dialog-song" id="compilation-hint">Each song is tagged with the album and the next track number, in the order listed, and saved as Artist - Title - Year in the album folder. Nothing is written until you press Add.</p>
+      <p class="dialog-song compilation-error" id="compilation-error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="compilation-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="compilation-commit" disabled>Add to album</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js?v=143"></script>
 </body>
 </html>

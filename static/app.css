@@ -2564,6 +2564,112 @@ dialog {
   width: min(36rem, calc(100% - 2rem));
 }
 
+.compilation-dialog {
+  width: min(48rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+}
+
+.compilation-dialog form {
+  max-height: calc(100vh - 4rem);
+  overflow: auto;
+}
+
+.compilation-drop {
+  display: grid;
+  place-items: center;
+  gap: 0.4rem;
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: center;
+  cursor: pointer;
+}
+
+.compilation-drop.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-faint);
+}
+
+.compilation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.compilation-list:empty {
+  display: none;
+}
+
+.comp-row {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+}
+
+.comp-row.is-error {
+  border-color: var(--danger);
+}
+
+.comp-row-head,
+.comp-row-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.comp-track {
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.comp-source,
+.comp-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.comp-target::before {
+  content: "→ ";
+}
+
+.comp-row-tools {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.comp-fields {
+  display: grid;
+  grid-template-columns: 2fr 2fr 5.5rem 1.4fr;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .comp-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.comp-warn {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--accent-deep);
+}
+
+.compilation-error {
+  color: var(--danger);
+}
+
 .db-dialog {
   width: min(72rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);

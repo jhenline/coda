@@ -6314,6 +6314,367 @@
     });
   }
 
+  // ---- Add to Greatest Hits (upload → review → commit) ----
+  const compDialog = $("compilation-dialog");
+  const compForm = $("compilation-form");
+  const compSummary = $("compilation-summary");
+  const compFiles = $("compilation-files");
+  const compDrop = $("compilation-drop");
+  const compList = $("compilation-list");
+  const compError = $("compilation-error");
+  const compCommit = $("compilation-commit");
+  let compItems = [];
+  let compAlbum = null;
+  let compNextKey = 1;
+  let compUploadChain = Promise.resolve();
+  let compBusy = false;
+
+  function compFilenamePart(text) {
+    const cleaned = String(text || "")
+      .replace(/[\\/:*?"<>|\x00-\x1f]/g, "-")
+      .replace(/\s+/g, " ")
+      .replace(/-{2,}/g, "-")
+      .trim()
+      .replace(/^[\s-]+|[\s-]+$/g, "")
+      .replace(/^\.+/, "");
+    return cleaned || "Unknown";
+  }
+
+  function compTargetName(item) {
+    const ext = (item.original_name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+    const year = item.year ? String(item.year) : "????";
+    return `${compFilenamePart(item.artist)} - ${compFilenamePart(item.title)} - ${year}${ext}`;
+  }
+
+  function compReadyItems() {
+    return compItems.filter((item) => item.status === "ready");
+  }
+
+  function compUpdateSummary() {
+    if (!compAlbum) {
+      compSummary.textContent = "";
+      return;
+    }
+    const ready = compReadyItems().length;
+    compSummary.textContent =
+      `${compAlbum.album} · ${compAlbum.track_count} tracks now` +
+      (ready ? ` · adding #${compAlbum.next_track}–${compAlbum.next_track + ready - 1}` : "");
+    const uploading = compItems.some((item) => item.status === "uploading");
+    compCommit.disabled = compBusy || uploading || ready === 0;
+    compCommit.textContent = ready
+      ? `Add ${ready} song${ready === 1 ? "" : "s"} to album`
+      : "Add to album";
+  }
+
+  function compRefreshPreviews() {
+    let n = compAlbum ? compAlbum.next_track : 0;
+    for (const item of compItems) {
+      const row = compList.querySelector(`[data-comp-key="${item.key}"]`);
+      if (!row) continue;
+      const trackEl = row.querySelector(".comp-track");
+      const targetEl = row.querySelector(".comp-target");
+      const yearWarn = row.querySelector(".comp-warn-year");
+      if (item.status === "ready") {
+        if (trackEl) trackEl.textContent = `#${n}`;
+        if (targetEl) targetEl.textContent = compTargetName(item);
+        if (yearWarn) yearWarn.hidden = Boolean(item.year);
+        n += 1;
+      } else if (trackEl) {
+        trackEl.textContent = "";
+      }
+    }
+    compUpdateSummary();
+  }
+
+  function compRowHtml(item, index) {
+    const head = `
+      <div class="comp-row-head">
+        <span class="comp-track"></span>
+        <span class="comp-source">${escapeHtml(item.original_name)}${
+          item.status === "ready"
+            ? ` · ${escapeHtml(item.format || "")}${item.duration_secs ? ` · ${formatTime(item.duration_secs)}` : ""}`
+            : ""
+        }</span>
+        <span class="comp-row-tools">
+          <button type="button" class="btn tiny ghost" data-comp-act="up" title="Move up"${index === 0 ? " disabled" : ""}>↑</button>
+          <button type="button" class="btn tiny ghost" data-comp-act="down" title="Move down"${index === compItems.length - 1 ? " disabled" : ""}>↓</button>
+          <button type="button" class="btn tiny ghost" data-comp-act="remove" title="Remove from this batch"${item.status === "uploading" ? " disabled" : ""}>Remove</button>
+        </span>
+      </div>`;
+    if (item.status === "uploading") {
+      return `<li class="comp-row" data-comp-key="${item.key}">${head}<p class="dialog-song">Uploading…</p></li>`;
+    }
+    if (item.status === "error") {
+      return `<li class="comp-row is-error" data-comp-key="${item.key}">${head}<p class="dialog-song compilation-error">${escapeHtml(item.error)}</p></li>`;
+    }
+    const dup = item.duplicate;
+    const dupHtml = dup
+      ? `<p class="comp-warn">Possible duplicate: ${escapeHtml(dup.artist)} — ${escapeHtml(dup.title)} is already in the library (${escapeHtml(dup.path)}).</p>`
+      : "";
+    const cands = item.candidates || [];
+    return `
+      <li class="comp-row" data-comp-key="${item.key}">
+        ${head}
+        <div class="comp-fields">
+          <label class="field"><span>Artist</span><input type="text" data-comp-field="artist" value="${escapeHtml(item.artist)}" required /></label>
+          <label class="field"><span>Title</span><input type="text" data-comp-field="title" value="${escapeHtml(item.title)}" required /></label>
+          <label class="field"><span>Year</span><input type="number" min="1900" max="2100" data-comp-field="year" value="${item.year ?? ""}" /></label>
+          <label class="field"><span>Genre</span><input type="text" data-comp-field="genre" value="${escapeHtml(item.genre)}" /></label>
+        </div>
+        <div class="comp-row-foot">
+          <span class="comp-target"></span>
+          <button type="button" class="btn tiny ghost" data-comp-act="lookup"${item.lookingUp ? " disabled" : ""}>${item.lookingUp ? "Looking up…" : "Look up year"}</button>
+        </div>
+        ${item.lookupNote ? `<p class="dialog-song">${escapeHtml(item.lookupNote)}</p>` : ""}
+        ${cands.length ? `<div class="candidates">${cands.slice(0, 5).map(mbCandidateButton).join("")}</div>` : ""}
+        <p class="comp-warn comp-warn-year"${item.year ? " hidden" : ""}>No year. The file will be named with ???? and the song won't be marked verified.</p>
+        ${dupHtml}
+        ${item.commitError ? `<p class="dialog-song compilation-error">${escapeHtml(item.commitError)}</p>` : ""}
+      </li>`;
+  }
+
+  function compRender() {
+    compList.innerHTML = compItems.map(compRowHtml).join("");
+    compRefreshPreviews();
+  }
+
+  function compShowError(message) {
+    compError.hidden = !message;
+    compError.textContent = message || "";
+  }
+
+  async function compUploadOne(item, file) {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    try {
+      const data = await api("/api/compilation/uploads", {
+        method: "POST",
+        headers: profileHeaders(),
+        body,
+      });
+      if (!compItems.includes(item)) {
+        // Dialog was closed or the row removed while uploading.
+        api("/api/compilation/uploads", { method: "DELETE", body: JSON.stringify({ ids: [data.id] }) }).catch(() => {});
+        return;
+      }
+      Object.assign(item, data, { status: "ready" });
+    } catch (err) {
+      item.status = "error";
+      item.error = err.message;
+    }
+    compRender();
+  }
+
+  function compAddFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => /\.(mp3|flac)$/i.test(f.name));
+    const skipped = (fileList?.length || 0) - files.length;
+    compShowError(skipped ? `Skipped ${skipped} file${skipped === 1 ? "" : "s"} that aren't .mp3 or .flac.` : "");
+    for (const file of files) {
+      const item = {
+        key: compNextKey++,
+        status: "uploading",
+        original_name: file.name,
+        artist: "",
+        title: "",
+        year: null,
+        genre: "",
+      };
+      compItems.push(item);
+      compUploadChain = compUploadChain.then(() => compUploadOne(item, file));
+    }
+    compRender();
+  }
+
+  function compDiscardAll() {
+    const ids = compReadyItems().map((item) => item.id);
+    compItems = [];
+    if (ids.length) {
+      api("/api/compilation/uploads", { method: "DELETE", body: JSON.stringify({ ids }) }).catch(() => {});
+    }
+  }
+
+  async function openCompilationDialog() {
+    closeOptionsMenu();
+    compItems = [];
+    compBusy = false;
+    compShowError("");
+    compFiles.value = "";
+    compAlbum = null;
+    compRender();
+    compSummary.textContent = "Loading album…";
+    compDialog.showModal();
+    try {
+      compAlbum = await api("/api/compilation");
+      if (!compAlbum.exists) compShowError(`Album folder not found: music/${compAlbum.folder}`);
+    } catch (err) {
+      compShowError(err.message);
+    }
+    compRefreshPreviews();
+  }
+
+  async function compLookup(item) {
+    if (!item.artist.trim() || !item.title.trim()) {
+      item.lookupNote = "Artist and title are required to look up a year.";
+      compRender();
+      return;
+    }
+    item.lookingUp = true;
+    item.lookupNote = "";
+    compRender();
+    try {
+      const data = await api("/api/compilation/suggest", {
+        method: "POST",
+        body: JSON.stringify({ artist: item.artist, title: item.title }),
+      });
+      item.candidates = data.candidates || [];
+      if (data.year != null && data.year !== "") {
+        item.lookupNote = `MusicBrainz: ${data.year}${data.confidence ? ` · ${data.confidence}` : ""}. Pick a match below to fill the fields.`;
+      } else {
+        item.lookupNote = item.candidates.length ? "MusicBrainz: pick a match below" : "MusicBrainz: no matching recording";
+      }
+    } catch (err) {
+      item.lookupNote = err.message;
+    } finally {
+      item.lookingUp = false;
+      compRender();
+    }
+  }
+
+  const btnAddGreatestHits = $("btn-add-greatest-hits");
+  if (btnAddGreatestHits && compDialog) {
+    btnAddGreatestHits.addEventListener("click", () => {
+      openCompilationDialog().catch((err) => setStatus(err.message, true));
+    });
+
+    compFiles.addEventListener("change", () => {
+      compAddFiles(compFiles.files);
+      compFiles.value = "";
+    });
+    compDrop.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      compDrop.classList.add("is-dragover");
+    });
+    compDrop.addEventListener("dragleave", () => compDrop.classList.remove("is-dragover"));
+    compDrop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      compDrop.classList.remove("is-dragover");
+      compAddFiles(e.dataTransfer?.files);
+    });
+
+    compList.addEventListener("input", (e) => {
+      const input = e.target.closest("[data-comp-field]");
+      if (!input) return;
+      const row = input.closest("[data-comp-key]");
+      const item = compItems.find((it) => String(it.key) === row?.dataset.compKey);
+      if (!item) return;
+      const field = input.dataset.compField;
+      if (field === "year") {
+        const n = parseInt(input.value, 10);
+        item.year = Number.isFinite(n) ? n : null;
+      } else {
+        item[field] = input.value;
+      }
+      item.commitError = "";
+      compRefreshPreviews();
+    });
+
+    compList.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-comp-key]");
+      if (!row) return;
+      const index = compItems.findIndex((it) => String(it.key) === row.dataset.compKey);
+      if (index < 0) return;
+      const item = compItems[index];
+      const cand = e.target.closest(".candidate");
+      if (cand) {
+        if (cand.dataset.year) item.year = parseInt(cand.dataset.year, 10);
+        if (cand.dataset.artist) item.artist = cand.dataset.artist;
+        if (cand.dataset.title) item.title = cand.dataset.title;
+        compRender();
+        return;
+      }
+      const act = e.target.closest("[data-comp-act]")?.dataset.compAct;
+      if (!act) return;
+      if (act === "up" && index > 0) {
+        [compItems[index - 1], compItems[index]] = [compItems[index], compItems[index - 1]];
+        compRender();
+      } else if (act === "down" && index < compItems.length - 1) {
+        [compItems[index + 1], compItems[index]] = [compItems[index], compItems[index + 1]];
+        compRender();
+      } else if (act === "remove") {
+        compItems.splice(index, 1);
+        if (item.status === "ready") {
+          api("/api/compilation/uploads", { method: "DELETE", body: JSON.stringify({ ids: [item.id] }) }).catch(() => {});
+        }
+        compRender();
+      } else if (act === "lookup") {
+        compLookup(item);
+      }
+    });
+
+    $("compilation-cancel").addEventListener("click", () => compDialog.close());
+    compDialog.addEventListener("close", () => compDiscardAll());
+
+    compForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ready = compReadyItems();
+      if (!ready.length || compBusy) return;
+      const missing = ready.find((item) => !item.artist.trim() || !item.title.trim());
+      if (missing) {
+        compShowError(`Artist and title are required (${missing.original_name}).`);
+        return;
+      }
+      compBusy = true;
+      compShowError("");
+      ready.forEach((item) => (item.commitError = ""));
+      compUpdateSummary();
+      compCommit.textContent = "Adding…";
+      try {
+        const data = await api("/api/compilation/commit", {
+          method: "POST",
+          body: JSON.stringify({
+            items: ready.map((item) => ({
+              id: item.id,
+              artist: item.artist,
+              title: item.title,
+              year: item.year,
+              genre: item.genre,
+            })),
+          }),
+        });
+        const added = data.added || [];
+        compItems = compItems.filter((item) => item.status !== "ready");
+        compDialog.close();
+        const first = added[0]?.track;
+        const last = added[added.length - 1]?.track;
+        showLookupResult({
+          title: `Added ${added.length} song${added.length === 1 ? "" : "s"} to ${data.album?.album || "the album"}`,
+          detail: added.length
+            ? `Tracks #${first}${last !== first ? `–${last}` : ""}: ${added.map((a) => `${a.artist} — ${a.title}`).join(", ")}`
+            : "",
+          tone: "success",
+        });
+        setStatus(`Added ${added.length} song${added.length === 1 ? "" : "s"} to Greatest Hits`);
+        await loadGenreFilterOptions();
+        await loadSongs();
+      } catch (err) {
+        const errors = err.detail?.errors || {};
+        for (const item of ready) {
+          if (errors[item.id]) item.commitError = errors[item.id];
+        }
+        compShowError(err.message);
+        compRender();
+        try {
+          compAlbum = await api("/api/compilation");
+        } catch {
+          // keep the previous numbers
+        }
+      } finally {
+        compBusy = false;
+        compRefreshPreviews();
+      }
+    });
+  }
+
   const btnReceiverControls = $("btn-receiver-controls");
   if (btnReceiverControls) {
     btnReceiverControls.addEventListener("click", () => {

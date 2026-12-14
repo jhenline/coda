@@ -129,6 +129,21 @@ These live in the options menu.
 
 Fix tags on a **track** with **Edit** in the library table, or on an **album** with **Edit album** when browsing albums. **Edit** writes artist, title, album, album artist, year, genre, and notes. Artist or title changes also rename the file. The song is marked verified. **Look up on MusicBrainz** fills the song form with a year and matching recordings, and **Suggest from MusicBrainz** does the same for an album year and genre. Neither writes until **Save & verify**. A song with no year cannot be verified. Optional **Confidence** and **Source** columns are available from the Columns menu.
 
+### Greatest Hits compilation
+
+**Options → Add to Greatest Hits…** uploads new `.mp3` or `.flac` singles into the *Greatest Hits of 60s, 70s & 80s* album (`music/03 - Compilations/Greatest Hits of 60s_70s _80s/`).
+
+1. Choose files or drop them on the dialog. Each upload is held in `data/compilation_staging/` and is not in the library yet.
+2. Check each song's artist, title, year, and genre, which are filled in from its tags. **Look up year** asks MusicBrainz; click a match to fill the fields. A warning shows if the artist and title are already in the library, or if the year is missing.
+3. Put the songs in order with ↑ / ↓. They are numbered after the album's highest track number, in the order listed. Existing tracks are never renumbered.
+4. **Add N songs to album** tags each file (album, album artist Various Artists, track `N/N`, disc 1/1, compilation flag), saves it to the album folder as `Artist - Title - Year.ext`, and adds it to the library. A year you entered is marked verified.
+
+If any song in the batch would overwrite a file already in the folder, nothing is added. **Cancel** deletes the staged uploads, and uploads left over for a day are deleted on startup. Audio is never re-encoded.
+
+Editing a track in that folder with **Edit** keeps the `Artist - Title - Year` name, without a track-number prefix.
+
+Uploads go through nginx one file at a time, so `client_max_body_size` (50m in `deploy/nginx-winnowtunes.conf`) is the largest single file you can add.
+
 Covers are taken from a picture already next to the album, then from a picture embedded in a track, then from the Cover Art Archive. Cached covers live in `art/`. On startup the app can fill missing covers in the background (`CODA_ART_FILL`). **Edit album** can **Find covers** and pick a Cover Art Archive or local picture. That replaces the cached cover and overwrites `folder.jpg` immediately.
 
 ### Confidence
